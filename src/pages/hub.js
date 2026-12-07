@@ -41,7 +41,7 @@ document.body.insertAdjacentHTML('afterbegin', `
       <p class="kicker hero-k">Materials &amp; device characterisation</p>
       <h1><span>Four ways</span> <span>to question</span> <span>a material.</span></h1>
       <p class="lede">Scroll-driven journeys through four families of instruments. Each follows the probe from its source to the final number, shows the physics with live readouts and equations, and ends in a virtual instrument you can operate.</p>
-      <div class="chips"><span class="chip"><b>4</b> techniques</span><span class="chip"><b>47</b> stages</span><span class="chip"><b>4</b> virtual instruments</span></div>
+      <div class="chips"><span class="chip"><b>4</b> techniques</span><span class="chip"><b>47</b> stages</span><span class="chip"><b>4</b> virtual instruments</span><a class="chip cta" href="fab.html">Wafer journey →</a></div>
     </div>
   </section>
   <section id="modules">
@@ -60,6 +60,16 @@ document.body.insertAdjacentHTML('afterbegin', `
         <p class="mod-cta"><span>${f.stages} stages</span><span>${f.lab}</span><b>Open →</b></p>
       </div>
     </a>`; }).join('')}
+  </section>
+  <section id="fab-link">
+    <a class="fab-card" href="fab.html">
+      <div>
+        <p class="kicker"><b>Also</b> / How the chip is made</p>
+        <h2>FabInsight</h2>
+        <p class="mod-blurb">Follow one wafer through a 2 nm-class nanosheet process with backside power: from quartz to a packaged chip in 25 stages, ending in a virtual lithography tool. Every step links back to the technique that inspects it.</p>
+      </div>
+      <p class="mod-cta"><span>25 stages</span><span>Virtual lithography</span><b>Open →</b></p>
+    </a>
   </section>
   <section id="compare">
     <div class="sec-head"><p class="kicker"><b>05</b> / Side by side</p><h2>What each one sees</h2><p>The same sample looks different to each probe. Resolution, depth and what must be done to the specimen decide which is worth the time.</p></div>
