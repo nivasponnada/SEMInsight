@@ -4,31 +4,12 @@
 //   χ(q) = πλΔf q² + ½πC_sλ³q⁴   (Δf < 0 is underfocus)
 // Lengths in nm, spatial frequency q in nm⁻¹.
 import { wavelength, K } from '../physics.js';
+import { fft2 as fft2n } from '../core/fft.js';
 
 export const N = 256;
 
-// ---------------------------------------------------------------- FFT (radix-2, in place)
-const rev = new Uint16Array(N);
-for (let i = 0, bits = Math.log2(N); i < N; i++) { let r = 0; for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b); rev[i] = r; }
-const cosT = new Float64Array(N / 2), sinT = new Float64Array(N / 2);
-for (let i = 0; i < N / 2; i++) { cosT[i] = Math.cos((2 * Math.PI * i) / N); sinT[i] = Math.sin((2 * Math.PI * i) / N); }
-function fft1(re, im, off, stride, inverse) {
-  for (let i = 0; i < N; i++) { const j = rev[i]; if (j > i) { const a = off + i * stride, b = off + j * stride; let t = re[a]; re[a] = re[b]; re[b] = t; t = im[a]; im[a] = im[b]; im[b] = t; } }
-  for (let size = 2; size <= N; size <<= 1) {
-    const half = size >> 1, step = N / size;
-    for (let s = 0; s < N; s += size) for (let k = 0; k < half; k++) {
-      const wr = cosT[k * step], wi = inverse ? sinT[k * step] : -sinT[k * step];
-      const a = off + (s + k) * stride, b = off + (s + k + half) * stride;
-      const tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
-      re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
-    }
-  }
-}
-export function fft2(re, im, inverse = false) {
-  for (let j = 0; j < N; j++) fft1(re, im, j * N, 1, inverse);
-  for (let i = 0; i < N; i++) fft1(re, im, i, N, inverse);
-  if (inverse) { const s = 1 / (N * N); for (let k = 0; k < N * N; k++) { re[k] *= s; im[k] *= s; } }
-}
+// ---------------------------------------------------------------- FFT (shared radix-2, src/core/fft.js)
+export function fft2(re, im, inverse = false) { fft2n(re, im, N, inverse); }
 
 // ---------------------------------------------------------------- optics
 /** Interaction constant σ [rad V⁻¹ nm⁻¹]. */
