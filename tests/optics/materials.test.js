@@ -20,7 +20,9 @@ test('All five materials present; values finite, n > 0, κ ≥ 0', () => {
 });
 
 test('Interpolation reproduces grid nodes exactly and is linear between them', () => {
+  // PMMA nodes below 400 nm are refused (D13), so only its measured nodes are checked.
   for (const m of MATERIALS) GRID_NM.forEach((w, i) => {
+    if (m === 'PMMA' && w < 400) return;
     const v = index(m, w);
     assert.equal(v.re, MATERIAL_DATA[m].n[i]); assert.equal(v.im, MATERIAL_DATA[m].k[i]);
   });
@@ -31,7 +33,7 @@ test('Interpolation reproduces grid nodes exactly and is linear between them', (
 test('Flags: extrapolated or secondary-source regions are marked dubious', () => {
   assert.equal(index('Si', 195).dubious, true); assert.equal(index('Si', 300).dubious, false);
   assert.equal(index('SiO2', 200).dubious, true); assert.equal(index('SiO2', 266).dubious, false);
-  assert.equal(index('PMMA', 300).dubious, true); assert.equal(index('PMMA', 500).dubious, false);
+  assert.equal(index('PMMA', 500).dubious, false);
   assert.equal(index('Cu', 193).dubious, false); assert.equal(index('W', 193).dubious, false);
   assert.equal(index('Si', 150).dubious, true); // outside the grid
 });
@@ -44,4 +46,15 @@ test('Spot values against well-known constants', () => {
   // crystalline Si at 633 nm ≈ 3.88 + 0.02i
   const si = index('Si', 633);
   assert.ok(Math.abs(si.re - 3.88) < 0.01 && Math.abs(si.im - 0.019) < 0.003);
+});
+
+test('PMMA is refused below its measured floor of 400 nm (D13); never extrapolated', async () => {
+  const { index: idx, availability, MEASURED_FLOOR } = await import('../../src/optics/materials.js');
+  assert.equal(MEASURED_FLOOR.PMMA, 400);
+  assert.throws(() => idx('PMMA', 399), /no measured optical constants below 400 nm/);
+  assert.throws(() => idx('PMMA', 266), /PMMA/);
+  assert.doesNotThrow(() => idx('PMMA', 400));
+  assert.equal(availability('PMMA', [380, 420, 460]).ok, false);
+  assert.equal(availability('PMMA', [400, 500]).ok, true);
+  assert.equal(availability('SiO2', [193]).ok, true);
 });

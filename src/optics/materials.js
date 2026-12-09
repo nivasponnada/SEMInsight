@@ -16,6 +16,7 @@ const LO = GRID_NM[0], HI = GRID_NM[GRID_NM.length - 1], STEP = GRID_NM[1] - GRI
 export function index(mat, lambda) {
   const m = MATERIAL_DATA[mat];
   if (!m) throw new Error(`unknown material ${mat}`);
+  if (MEASURED_FLOOR[mat] && lambda < MEASURED_FLOOR[mat] - 1e-9) throw new Error(unavailableReason(mat));
   if (lambda <= LO || lambda >= HI) {
     const i = lambda <= LO ? 0 : GRID_NM.length - 1;
     return { re: m.n[i], im: m.k[i], dubious: !!m.flag[i] || lambda < LO || lambda > HI };
@@ -26,6 +27,20 @@ export function index(mat, lambda) {
     im: m.k[i] + t * (m.k[i + 1] - m.k[i]),
     dubious: !!(m.flag[i] || (t > 0 && m.flag[i + 1])),
   };
+}
+/**
+ * Materials whose tabulated data stop above the 190 nm grid floor and must not be extrapolated
+ * (decision D13, 2026-12-09): PMMA has no measured optical constants below 400 nm in the source
+ * used, and real PMMA absorbs strongly in the deep UV, so it is refused there rather than
+ * extrapolated. The extrapolated grid values in materials-data.js are never returned.
+ */
+export const MEASURED_FLOOR = { PMMA: 400 };
+export const unavailableReason = (mat) => `${mat}: no measured optical constants below ${MEASURED_FLOOR[mat]} nm (deep-UV absorption not tabulated); use a band entirely at or above ${MEASURED_FLOOR[mat]} nm`;
+/** Whether `mat` may be used at every wavelength in `lambdas` [nm]. Returns { ok, reason }. */
+export function availability(mat, lambdas) {
+  const floor = MEASURED_FLOOR[mat];
+  if (floor && Math.min(...lambdas) < floor - 1e-9) return { ok: false, reason: unavailableReason(mat) };
+  return { ok: true, reason: '' };
 }
 /** Metadata: { name, source, primaryRange [nm], note }. */
 export const info = (mat) => { const { name, source, primaryRange, note } = MATERIAL_DATA[mat]; return { name, source, primaryRange, note }; };
