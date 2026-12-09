@@ -30,7 +30,7 @@ const EXPERIMENTS = [
   ['Double the NA', { NA: 0.45, defect: 'particle', size: 80, mode: 'BF' },
     'Move NA from 0.45 to 0.9. The Rayleigh resolution halves, but depth of focus falls 5.3× with the exact quarter-wave formula (the paraxial λ/NA² would say 4×). Try a focus offset of 300 nm at both settings.'],
   ['Pixel size: sensitivity vs throughput', { pixel: 50, defect: 'particle', size: 80, material: 'SiO2' },
-    'Change Pixel size from 50 to 150 nm. Throughput rises ninefold (∝ 1/p²), but the pixel now exceeds the Nyquist limit λ/(4NA), the defect signal is averaged over a larger area and SNR falls.'],
+    'Change Pixel size from 50 to 150 nm. Throughput rises about 7.7× with the illustrative 60 s overhead (9× if scanning time alone, ∝ 1/p²), but the pixel now exceeds the Nyquist limit λ/(4NA), the defect signal is averaged over a larger area and SNR falls.'],
   ['A defect in a reference die', { reference: 'single', defect: 'particle', size: 100, material: 'Cu', die: 'ref' },
     'The particle sits in the left reference die. Single-neighbour subtraction T − L flags a "ghost" in the test die. Switch Reference to double arbitration or median of N: the ghost disappears because the test die agrees with the other references.'],
 ];
@@ -344,7 +344,8 @@ export class VirtualInspector {
       if (ill.mode === 'DF') notes.push(['info', `Darkfield: illumination annulus NA ${ill.inner.toFixed(2)}–${ill.outer.toFixed(2)}; collection NA limited to ${ill.NAc.toFixed(2)} so no specular light is collected.`]);
       if (ill.mode === 'OS') notes.push(['info', 'Off-specular (greyfield, concept): part of the specular reflection is cut by the collection aperture.']);
       if (r.subLambda.some(Boolean)) notes.push(['info', `Pitch ${s.pitch} nm < λ/(1 + NA_ill): the line array is modelled as a form-birefringent effective layer (zero-order regime).`]);
-      if (r.band.approximate) notes.push(['warn', 'Band average approximate: more than 2 thin-film fringes per wavelength sample even at 15 samples.']);
+      if (r.band.clamped) notes.push(['info', `Band limited to ${Math.round(r.band.lo)}–${Math.round(r.band.hi)} nm: optical constants are tabulated only from 190 to 700 nm.`]);
+      if (r.band.approximate) notes.push(['warn', 'Band average approximate: more than 0.25 thin-film fringe cycles per wavelength sample even at 15 samples (error in the film-noise term above ~2 %).']);
       if (lamMin < 210) notes.push(['info', 'Below 210 nm the Si and SiO₂ constants come from a secondary tabulation or extrapolation (flagged in the materials table).']);
       if (this.last.pix[0].cropped) notes.push(['info', `Field cropped to ${this.last.W} × ${this.last.W} pixels around the defect.`]);
       if (s.defect === 'bridge' || s.defect === 'missing') { if (s.area === 'logic') notes.push(['info', 'Bridges and missing contacts are placed in the array area.']); }

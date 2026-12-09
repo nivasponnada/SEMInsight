@@ -114,4 +114,6 @@ test('Band sampling: adaptive node count N = clamp(7, 15, ⌈4 n_fr⌉ + 3)', ()
   near(b.lambdas[0] + b.lambdas[b.N - 1], 600, 1e-9, 'symmetric');
   assert.equal(P.bandSamples(300, 0).N, 1);
   assert.equal(P.bandSamples(300, 200, { nfr: 40 }).approximate, true);
+  assert.equal(P.bandSamples(300, 200, { nfr: 4.33 }).approximate, true); // 0.29 cycles/node
+  assert.equal(P.bandSamples(300, 200, { nfr: 3.27 }).approximate, false); // 0.22 cycles/node, 1.4 % error
 });

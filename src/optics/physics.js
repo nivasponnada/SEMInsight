@@ -6,6 +6,13 @@
 export const poissonYield = (D0, A) => Math.exp(-D0 * A);
 
 /** E3 Abbe sine condition: pupil radius [same unit as f] = f · NA (aplanatic objective). */
+/**
+ * E2 Wien displacement (intuition only; a plasma is not a blackbody): λ_max = b/T.
+ * b = hc/(k_B x), x = 4.965114 the root of x = 5(1 − e^{−x}). Returns nm for T in K.
+ */
+export const WIEN_B = 2.897771955e-3; // m·K (CODATA 2018)
+export const wienPeak = (T) => (WIEN_B / T) * 1e9;
+
 export const pupilRadius = (fObj, NA) => fObj * NA;
 /** E3 Partial-coherence factor σ = NA_ill / NA_obj (0 = coherent, ≥1 = incoherent-like). */
 export const coherenceFactor = (NAill, NAobj) => NAill / NAobj;
@@ -139,11 +146,13 @@ export const bandNodes = (nfr) => Math.min(15, Math.max(7, Math.ceil(4 * nfr) + 
 /**
  * Wavelength samples for a flat band [λc − Δλ/2, λc + Δλ/2]: Gauss–Legendre nodes with weights
  * summing to 1. `nfr` (fringe cycles of the thickest film) selects N unless N is given.
- * Returns { lambdas, weights, N, approximate } (approximate: > 2 fringe cycles per node even at N = 15).
+ * Returns { lambdas, weights, N, approximate } (approximate: more than 0.25 fringe cycles per node,
+ * where the measured error of the band-averaged dR/dt exceeds a few per cent; tools/optics/band_sampling_check.py).
  */
+export const APPROX_CYCLES_PER_NODE = 0.25;
 export function bandSamples(lambdaC, dLambda, { nfr = 0, N } = {}) {
   const n = N || bandNodes(nfr);
   if (dLambda <= 0) return { lambdas: [lambdaC], weights: [1], N: 1, approximate: false };
   const { x, w } = gaussLegendre(n);
-  return { lambdas: x.map((xi) => lambdaC + (xi * dLambda) / 2), weights: w.map((wi) => wi / 2), N: n, approximate: nfr / n > 2 };
+  return { lambdas: x.map((xi) => lambdaC + (xi * dLambda) / 2), weights: w.map((wi) => wi / 2), N: n, approximate: nfr / n > APPROX_CYCLES_PER_NODE };
 }

@@ -77,13 +77,17 @@ export function snapSources(dirs, lambda, L, NAc, mode) {
  * adaptive Gauss–Legendre nodes (§5.2 "Band sampling") with the fringe count of the thickest SiO₂
  * path (damascene + film + 3σ).
  */
+export const BAND_MIN = 190, BAND_MAX = 700;
 export function wavelengths(p, full = true) {
   if (p.source === 'laser') return { lambdas: [p.lambda], weights: [1], N: 1, approximate: false, lo: p.lambda, hi: p.lambda };
-  const lo = p.lambdaC - p.dLambda / 2, hi = p.lambdaC + p.dLambda / 2;
-  if (!full) return { lambdas: [p.lambdaC], weights: [1], N: 1, approximate: false, lo, hi, preview: true };
-  const nOx = index('SiO2', p.lambdaC).re, tOx = DAMASCENE + p.film + 3 * (p.filmSigma || 0);
-  const b = bandSamples(p.lambdaC, p.dLambda, { nfr: fringeCycles(nOx, tOx, p.dLambda, p.lambdaC) });
-  return { ...b, lo, hi };
+  // keep the band inside the tabulated optical-constant range (190–700 nm, materials.js)
+  const lo = Math.max(BAND_MIN, p.lambdaC - p.dLambda / 2), hi = Math.min(BAND_MAX, p.lambdaC + p.dLambda / 2);
+  const clamped = lo > p.lambdaC - p.dLambda / 2 + 1e-9 || hi < p.lambdaC + p.dLambda / 2 - 1e-9;
+  const c = (lo + hi) / 2, w = hi - lo;
+  if (!full) return { lambdas: [c], weights: [1], N: 1, approximate: false, lo, hi, clamped, preview: true };
+  const nOx = index('SiO2', c).re, tOx = DAMASCENE + p.film + 3 * (p.filmSigma || 0);
+  const b = bandSamples(c, w, { nfr: fringeCycles(nOx, tOx, w, c) });
+  return { ...b, lo, hi, clamped };
 }
 
 /** Input polarisation states (Jones vectors, complex) with weights; total illumination intensity 1. */

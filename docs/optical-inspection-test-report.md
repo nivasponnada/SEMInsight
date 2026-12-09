@@ -1,4 +1,4 @@
-# OptiInsight physics modules — test report (step 3)
+# OptiInsight physics modules — test report (steps 3–4; review fixes in the QC report)
 
 Date: 2026-12-09 · Branch: `claude/optical-inspection` · Command: `npm test` (`node --test 'tests/**/*.test.js'`, Node 22.23)
 

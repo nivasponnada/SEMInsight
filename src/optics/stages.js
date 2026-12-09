@@ -6,8 +6,7 @@ import { prepCanvas } from '../plots.js';
 import {
   poissonYield, pupilRadius, coherenceFactor, rayleighR, dofExact, dofParaxial, strehl, chromaticShift,
   nyquistPixel, rayleighQsca, malus, noiseSigma, snr, throughput, purity, reviewsNeeded, bandSamples,
-  fringeCycles, fringePeriod, WAFER_AREA_MM2,
-} from './physics.js';
+  fringeCycles, fringePeriod, WAFER_AREA_MM2, wienPeak } from './physics.js';
 import { mie, sizeParameter } from './mie.js';
 import { reflect } from './tmm.js';
 import { polariser, linear, apply, intensity, effectiveMedium, epsFromN } from './jones.js';
@@ -169,7 +168,7 @@ const STAGE_LIST = [
       ['Laser', 'High brightness, polarisation control, coherence; single-wavelength film sensitivity.'],
       ['Deep-UV limits', 'Oxygen absorbs below about 200 nm, so DUV paths are purged with nitrogen. UV-grade fused silica becomes strongly absorbing below roughly 160–180 nm depending on grade; CaF₂ transmits to about 125–130 nm; at EUV no material is transparent, so optics are mirrors.'],
     ],
-    readouts: (f) => { const T = lerp(8000, 20000, g(f)); return [['Plasma temperature (order of)', fmt(T, 0), 'K'], ['Wien peak b/T (intuition only)', (2.898e6 / T).toFixed(0), 'nm'], ['Photon energy at 266 nm', (1239.84 / 266).toFixed(2), 'eV'], ['Photon energy at 532 nm', (1239.84 / 532).toFixed(2), 'eV']]; },
+    readouts: (f) => { const T = lerp(8000, 20000, g(f)); return [['Plasma temperature (order of)', fmt(T, 0), 'K'], ['Wien peak b/T (intuition only)', wienPeak(T).toFixed(0), 'nm'], ['Photon energy at 266 nm', (1239.84 / 266).toFixed(2), 'eV'], ['Photon energy at 532 nm', (1239.84 / 532).toFixed(2), 'eV']]; },
     eq: `λ<sub>max</sub> = ${fr('b', 'T')} , &nbsp; b = 2.898 × 10⁻³ m·K`,
     eqNote: 'Wien displacement (E2), for intuition only: a plasma is not a blackbody. It shows why a ~10⁴ K emitter is rich in UV.',
     plot: { title: 'Transmission limits and sources (illustrative)', draw: (cv) => drawSource(cv) },

@@ -9,16 +9,18 @@ test('Seeded generator is deterministic', () => {
   for (let i = 0; i < 100; i++) assert.equal(a(), b());
 });
 
-test('Poisson mean and variance equal λ (10⁵ draws, within 5 standard errors)', () => {
-  const n = 1e5;
+test('Poisson mean and variance equal λ within 1 % (10⁶ draws; also within 5 standard errors)', () => {
+  const n = 1e6;
   for (const lam of [0.5, 5, 50, 5000]) {
     const r = N.rng(1000 + lam), x = new Float64Array(n);
     for (let i = 0; i < n; i++) x[i] = N.poisson(lam, r);
     const { mean, variance } = N.stats(x);
     const seMean = Math.sqrt(lam / n), seVar = Math.sqrt((lam + 2 * lam * lam) / n);
-    // the λ ≥ 30 branch rounds a normal variate: variance λ + 1/12, inside the band for these λ
+    // Knuth (λ < 30) is exact; the λ ≥ 30 branch rounds a normal variate, adding 1/12 to the variance
+    const round = lam >= 30 ? 1 / 12 : 0;
     assert.ok(Math.abs(mean - lam) < 5 * seMean, `mean λ=${lam}: ${mean}`);
-    assert.ok(Math.abs(variance - lam) < 5 * seVar + 1 / 12, `variance λ=${lam}: ${variance}`);
+    assert.ok(Math.abs(variance - lam) < 5 * seVar + round, `variance λ=${lam}: ${variance}`);
+    assert.ok(Math.abs(mean / lam - 1) < 0.01 && Math.abs(variance / lam - 1) < 0.01, `1 % λ=${lam}: ${mean}, ${variance}`);
   }
 });
 

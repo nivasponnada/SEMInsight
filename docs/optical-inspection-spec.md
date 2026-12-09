@@ -217,6 +217,8 @@ high NA (E5, table §7).
 
 ## 5. Physics model
 
+Equation ids E13, E15 and E19 are not used (they were merged into E12, E14 and E18 while drafting).
+
 Every equation below lists: definition, units, validity range, source, and the test that checks it.
 
 ### 5.1 Closed-form relations
@@ -261,9 +263,11 @@ p ≤ 1/(2f_c) = λ/(4NA). Source: Goodman Ch. 6 (OTF cut-off) + sampling theore
 
 **E9 Rayleigh scattering.** Q_sca = (8/3) x⁴ |(m² − 1)/(m² + 2)|², x = π d/λ_medium, m = ñ_p/n_med.
 Scattered power ∝ σ_sca = Q_sca π d²/4 ∝ d⁶/λ⁴. Polarisability α = 4π a³ (m² − 1)/(m² + 2).
-Valid: x ≪ 1 and |m| x ≪ 1. Checked against Mie: for m = 1.5 the Rayleigh Q_sca is within 1 % of
-Mie up to x = 0.5 and 7 % low at x = 1.0 (computed with miepython 3.4); for high-index or metallic
-particles the departure starts at smaller x, and the test reports the crossover per material.
+Valid: x ≪ 1 and |m| x ≪ 1. Checked against Mie: for m = 1.5 the Rayleigh Q_sca is about 1 % low
+at x = 0.5 and 7.2 % high at x = 1.0 (computed with miepython 3.4 and the project's Mie code).
+For high-index or metallic particles the departure starts at smaller x; the test
+`tests/optics/review.test.js` reports the 10 % crossover at 266 nm per material: SiO₂ x ≈ 1.06
+(d ≈ 89 nm), Cu x ≈ 0.73 (62 nm), W x ≈ 0.32 (27 nm), Si x ≈ 0.29 (25 nm).
 Source: Bohren & Huffman (1983) Eq. 5.8; Jackson §10.1.
 
 **E10 Brightfield vs darkfield scaling (D2).** For a sub-resolution scatterer with field E_s
@@ -285,7 +289,8 @@ I(x) = Σ_s w_s · Σ_λ w_λ · | F⁻¹{ P_λ(f) · O_λ(f − s/λ) } |²   (
 - s: illumination direction in NA units (source point); w_s source weights (uniform disc of radius
   σ·NA for brightfield; annulus for darkfield; offset disc for off-specular). Source points lie on
   the FFT frequency grid so the shift is an index shift (exact, no interpolation).
-- P_λ(f) = circ(λ|f|/NA) · exp[i k Δz (1 − cos θ)] · A(f), with cos θ = √(1 − λ²|f|²)
+- P_λ(f) = circ(λ|f|/NA) · exp[−i k Δz (1 − cos θ)] · A(f) (sign fixed by §2: e^{−iωt}, inverse
+  transform kernel e^{+i2πf·x}, Δz > 0 = wafer below focus; pinned by a test), with cos θ = √(1 − λ²|f|²)
   (non-paraxial defocus, exact for scalar fields) and A the aperture or polarisation filter.
   Darkfield: the specular order falls outside the collection pupil by construction.
 - Broadband: incoherent sum over wavelength samples λ (D7). Each λ has its own reflectance map
@@ -298,8 +303,14 @@ n_fr = 2 n t Δλ/λ_c² (from the fringe condition, §5.5): N = clamp(7, 15, �
 sandbox displays N. Rationale (measured, SiO₂ 0–500 nm on Si, error in dR/dt relative to a
 2001-point average): equally spaced nodes with end points, N = 7: 5.6 % (300 ± 10 nm),
 16 % (300 ± 50 nm), 41 % (300 ± 100 nm); Gauss–Legendre N = 7: 0.0 %, 1.3 %, 16 %;
-Gauss–Legendre N = 11: 0.0 %, 0.1 %, 10 %. When even N = 15 leaves more than 2 fringe cycles per
-node, the sandbox warns that the band average is approximate.
+Gauss–Legendre N = 11: 0.0 %, 0.1 %, 10 %. These numbers come from
+`tools/optics/band_sampling_check.py` under its stated assumptions: SiO₂ n = 1.47 and Si
+ñ = 4.0 + 0.05i held constant across the band, normal incidence, film 0–500 nm in 1 nm steps, flat
+weight, reference = 2001 equally spaced wavelengths, metric = max over t of the error in dR̄/dt
+divided by max |dR̄_ref/dt|. With the adaptive rule the error is ≤ 1.4 % up to 0.22 fringe cycles
+per node and 8.9 % at 0.31 (250 ± 100 nm). The sandbox therefore warns when the fringe cycles per
+node exceed 0.25. The band is also clamped to the tabulated optical-constant range 190–700 nm,
+with a note when this happens.
 
 **Why not Hopkins/TCC.** The Hopkins transmission cross-coefficient with SOCS decomposition is
 faster for many masks under one source, but our object changes with every control (film, LER,
@@ -310,7 +321,8 @@ model. The spacing is derived from the optics, Δ ≤ λ_min / [4 (NA_c + NA_ill
 image intensity (band limit (NA_c + NA_ill)/λ) at twice its Nyquist rate and keeps every object
 frequency that can reach the pupil far from the grid's Nyquist frequency; L = N·Δ is then rounded
 down to a whole number of pattern periods so the pattern is exactly periodic. This gives
-L ≈ 5 µm at 266 nm, NA 0.9 and ≈ 24–48 points across the pupil radius. Feature geometry finer than
+L ≈ 5 µm at 266 nm, NA 0.9 and about 11–18 grid points across the pupil radius (measured: 17.3
+for brightfield at NA 0.9). Feature geometry finer than
 Δ enters through exact area coverage (lines, rectangles) or supersampling (contacts), i.e. the
 thin-mask zero-order average. Detector pixels: the pixel box transfer function
 sinc(πf_x p)·sinc(πf_y p) is applied to the band-limited intensity, which is then sampled at pixel
@@ -340,7 +352,8 @@ copyrighted code listing.
 **Use in imaging.** For source point s and pupil direction f, the particle contributes to the pupil
 field the scattered amplitude for scattering angle θ_sc between incident direction (−s) and
 collection direction (f), split into S₁ (perpendicular) and S₂ (parallel) for the current
-polarisation, times the phase e^{−i2π f·x_p} for particle position x_p. This reproduces E10 without
+polarisation, times the phase e^{+i2π s·x_p/λ} e^{−i2π f·x_p} for particle position x_p
+(illumination arriving with transverse direction +s). This reproduces E10 without
 fitting.
 
 **Substrate correction (D3, labelled first-order).** Particle centre at height a above the surface.
@@ -351,7 +364,8 @@ scattering, no near-field coupling. This is the first-order "double interaction"
 specific reference will be added only after I have checked it against the paper.
 Stated limitation: errors grow for metallic particles and for d ≳ λ.
 
-**Validity.** Homogeneous spheres; any size parameter (tested to x = 100); medium air.
+**Validity.** Homogeneous spheres; tested against miepython for x ≤ 20 (fixtures) and for |m x| up to ≈ 78 in the
+starting-index check; the algorithm itself has no upper limit; medium air.
 
 **Tests.** (1) Mie → Rayleigh for x = 0.01, 0.05 (Q_sca relative error < 1e-3 where |m|x ≤ 0.1; error falls as x²). (2) Bohren–Huffman
 example m = 1.55, x = 5.213: Q_sca = 3.105 (4 s.f.); at the book's exact x = 2π·0.525/0.6328 = 5.21282:
@@ -369,7 +383,7 @@ sources (final choice recorded in a data table with ranges):
 | Material | Source used (as implemented) | Covers | Gap and fallback |
 |---|---|---|---|
 | Si (crystalline) | Aspnes & Studna, PRB 27, 985 (1983) | 206.6–826.6 nm | 190–205 nm from Franta et al. (25 °C tabulation, same database); flagged |
-| SiO₂ (fused silica) | Malitson, JOSA 55, 1205 (1965) Sellmeier | 210–6700 nm | 190–205 nm Sellmeier extrapolated (gives 1.5609 at 193 nm); κ = 0; flagged |
+| SiO₂ (fused silica) | Malitson, JOSA 55, 1205 (1965) Sellmeier | 210–6700 nm | 190–205 nm Sellmeier extrapolated (Sellmeier gives 1.5608 at 193 nm; the 5 nm grid interpolates to 1.5609); κ = 0; flagged |
 | Cu | Johnson & Christy, PRB 6, 4370 (1972) | 187.9–1937 nm | none (sparse: 49 points) |
 | W | Weaver, Olson & Lynch, PRB 12, 1293 (1975) | 44–4110 nm | none (Rakić 1998 starts at 248 nm, so not used) |
 | PMMA (organic, D13) | Zhang et al. tabulation (400–19 942 nm) | 400–700 nm of the grid | none used: below 400 nm `index()` refuses PMMA and the sandbox disables it (D13). Extrapolated grid values remain in the generated data file but are never returned. |
@@ -444,8 +458,8 @@ difference image with shot and read noise off.
 Poisson sampling: Knuth's method for mean < 30, normal approximation with continuity above
 (standard; same as the SEM module).
 
-**Tests.** Sample mean and variance of 10⁵ Poisson draws within 1 % for means 0.5, 5, 50, 5000;
-F-frame average variance = σ²/F within 2 %.
+**Tests.** Sample mean and variance of 10⁶ Poisson draws within 1 % (and within 5 standard errors; the rounding of the λ ≥ 30 normal branch adds 1/12 to the variance) for means 0.5, 5, 50, 5000;
+F-frame average variance = σ²/F within 3 % (20 000 pixels: about 3 standard errors).
 
 ### 5.8 Detection
 
