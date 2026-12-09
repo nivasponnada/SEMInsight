@@ -1,0 +1,334 @@
+// OptiInsight 3D scene: a generic, half-sectioned reflected-light wafer inspector.
+// Vendor-neutral and schematic: no dimension corresponds to any commercial tool.
+//
+// Layout (world units, y up): wafer surface at y = 0 on a scanning stage; vertical imaging column on
+// the y axis (objective, back focal plane, beamsplitter, analyser, tube lens, line sensor); horizontal
+// Köhler illumination arm along +x at the beamsplitter height (plasma lamp, collector, aperture and
+// field diaphragms, relay lens, polariser, waveplate). The section plane is z = 0 (z > 0 is the cover).
+import { Scene3D, THREE, V3, lerp, TAU } from '../core/scene3d.js';
+
+const Y = { wafer: 0, front: 0.34, bfp: 1.74, bs: 2.7, ana: 3.35, tube: 3.9, sensor: 5.4 };
+const X = { bulb: 5.65, coll: 4.75, ap: 4.1, field: 3.3, relay: 2.55, pol: 1.9, wp: 1.4 };
+const LIFT = { y: 3.2, z: -2.6 }; // optics moved up and back for wafer-level views
+const ILL = '#c9b8ff'; // broadband illumination (violet-white)
+const IMG = '#8fe9ff'; // imaging path
+const SCA = '#ffc730'; // scattered light
+const DIE = { w: 26, h: 33 }; // mm, for the wafer map texture (illustrative die size)
+
+const BASE = { closed: 0, lift: 0, light: 1, lamp: 1, bf: 1, df: 0, pol: 0, kohler: 0, chroma: 0, na: 0, particle: 1, scatter: 0, scan: 0, wm: 0, spec: 0 };
+const st = (o) => ({ ...BASE, ...o });
+
+export class OpticsScene extends Scene3D {
+  build() {
+    const M = this.M;
+    this.lensMat = this._std(0xbfe3ff, { roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.38, emissive: 0x1b3346, emissiveIntensity: 0.6 });
+    this.lensCut = this._std(0xd8efff, { roughness: 0.2, metalness: 0, transparent: true, opacity: 0.55 });
+    this.irisMat = this._std(0x3a3633, { roughness: 0.5, metalness: 0.6, emissive: new THREE.Color('#ffb347'), emissiveIntensity: 0 });
+
+    this.optics = new THREE.Group(); this.root.add(this.optics);
+    this.opticsCover = new THREE.Group(); this.cover.add(this.opticsCover);
+    // horizontal arm: local y = world x (rotation z = −90°), origin on the column axis at beamsplitter height
+    const armK = new THREE.Group(); armK.position.set(0, Y.bs, 0); armK.rotation.z = -Math.PI / 2; this.optics.add(armK);
+    const armC = new THREE.Group(); armC.position.set(0, Y.bs, 0); armC.rotation.z = -Math.PI / 2; this.opticsCover.add(armC);
+    const col = (p, m, c) => this._revG(p, m, c, this.optics, this.opticsCover);
+    const arm = (p, m, c) => this._revG(p, m, c, armK, armC);
+    const lens = (at, R, t, onArm) => { const p = [[0, at + t / 2], [R * 0.55, at + t * 0.38], [R, at + 0.018], [R, at - 0.018], [R * 0.55, at - t * 0.38], [0, at - t / 2]]; (onArm ? arm : col)(p, this.lensMat, this.lensCut); };
+    const ring = (at, ri, ro, h, mat, onArm) => (onArm ? arm : col)([[ri, at - h], [ro, at - h], [ro, at + h], [ri, at + h]], mat, M.cut);
+
+    // ---------------------------------------------------------------- lamp housing (on the arm)
+    arm([[0.62, 5.0], [0.7, 5.0], [0.7, 6.5], [0, 6.5], [0, 6.42], [0.62, 6.42]], M.body, M.cut);
+    // elliptical reflector: one focus at the bulb, opening towards the collector
+    const refl = []; for (let i = 0; i <= 14; i++) { const u = i / 14, xx = lerp(6.3, 5.15, u); refl.push([0.08 + 0.5 * Math.sqrt(Math.max(0, 1 - ((xx - 5.15) / 1.15 - 1) ** 2)), xx]); }
+    const reflP = [...refl, ...refl.slice().reverse().map(([r, x]) => [r + 0.04, x])];
+    arm(reflP, M.steel, M.cut);
+    this.bulbMat = this._std(0xffffff, { emissive: new THREE.Color('#e6dcff'), emissiveIntensity: 2.2, roughness: 0.3 });
+    this.bulb = this._mesh(new THREE.SphereGeometry(0.075, 20, 14), this.bulbMat, [X.bulb, Y.bs, 0], this.optics);
+    this._mesh(new THREE.SphereGeometry(0.17, 24, 16), this._std(0xeeeaff, { transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0 }), [X.bulb, Y.bs, 0], this.optics).scale.set(1.35, 1, 1);
+    this.lampLight = new THREE.PointLight(0xd8ccff, 1.4, 3); this.lampLight.position.set(X.bulb, Y.bs, 0.3); this.optics.add(this.lampLight);
+    // spectrum ribbon (illustrative: DUV to visible)
+    const sp = this._canvasTex(256, 16), g = sp.canvas.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0);
+    [['#3a1a6b', 0], ['#7b3cff', 0.2], ['#3a6bff', 0.45], ['#2fe07a', 0.62], ['#ffe23a', 0.78], ['#ff4b2b', 1]].forEach(([c, s]) => gr.addColorStop(s, c));
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 16); sp.tex.needsUpdate = true;
+    this.specMat = new THREE.MeshBasicMaterial({ map: sp.tex, transparent: true, opacity: 0, toneMapped: false, side: THREE.DoubleSide });
+    this._mesh(new THREE.PlaneGeometry(1.6, 0.12), this.specMat, [X.bulb - 0.2, Y.bs + 1.0, 0], this.optics);
+
+    // ---------------------------------------------------------------- Köhler arm
+    arm([[0.52, 1.0], [0.6, 1.0], [0.6, 5.0], [0.52, 5.0]], M.body, M.cut);
+    lens(X.coll, 0.42, 0.16, true);
+    this.irisA = ring(X.ap, 0.08, 0.5, 0.018, this.irisMat, true);
+    this.irisF = ring(X.field, 0.2, 0.5, 0.018, this.irisMat, true);
+    lens(X.relay, 0.4, 0.12, true);
+    this.polMat = this._std(0x9fd0ff, { transparent: true, opacity: 0.3, roughness: 0.2, emissive: new THREE.Color('#5ac8ff'), emissiveIntensity: 0 });
+    this.wpMat = this._std(0xc7a8ff, { transparent: true, opacity: 0.3, roughness: 0.2, emissive: new THREE.Color('#b08cff'), emissiveIntensity: 0 });
+    arm([[0, X.pol - 0.012], [0.44, X.pol - 0.012], [0.44, X.pol + 0.012], [0, X.pol + 0.012]], this.polMat, this.polMat);
+    arm([[0, X.wp - 0.012], [0.44, X.wp - 0.012], [0.44, X.wp + 0.012], [0, X.wp + 0.012]], this.wpMat, this.wpMat);
+    for (const x of [X.pol, X.wp]) this._box(0.05, 0.22, 0.05, M.steel, [x, Y.bs + 0.6, -0.1], this.optics); // slider knobs
+
+    // ---------------------------------------------------------------- imaging column
+    // beamsplitter cube with its 45° coating plane (normal ∝ (1, −1, 0))
+    this._box(0.62, 0.62, 0.62, this._std(0xcfe8ff, { transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0 }), [0, Y.bs, 0], this.optics);
+    const coat = this._box(0.86, 0.012, 0.6, this._std(0xffffff, { transparent: true, opacity: 0.45, emissive: 0x334455, emissiveIntensity: 0.5 }), [0, Y.bs, 0], this.optics);
+    coat.rotation.z = Math.PI / 4;
+    col([[0.52, 1.8], [0.6, 1.8], [0.6, 5.85], [0, 5.85], [0, 5.77], [0.52, 5.77]], M.body, M.cut);
+    // objective barrel and elements
+    col([[0.16, 0.3], [0.25, 0.3], [0.62, 0.95], [0.62, 1.68], [0.52, 1.68], [0.52, 1.0], [0.16, 0.38]], M.dark, M.cut);
+    col([[0.52, 1.68], [0.7, 1.68], [0.7, 1.8], [0.52, 1.8]], M.steel, M.cut); // mounting flange
+    lens(0.4, 0.15, 0.08); lens(0.72, 0.3, 0.12); lens(1.08, 0.46, 0.14); lens(1.42, 0.46, 0.1);
+    // back focal plane: the pupil (Fourier plane) where apertures and polarisers act
+    this.pupilBF = this._mesh(new THREE.CircleGeometry(0.16, 40), new THREE.MeshBasicMaterial({ color: ILL, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), [0, Y.bfp, 0], this.optics);
+    this.pupilDF = this._mesh(new THREE.RingGeometry(0.4, 0.48, 48), new THREE.MeshBasicMaterial({ color: ILL, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), [0, Y.bfp, 0], this.optics);
+    this.pupilBF.rotation.x = this.pupilDF.rotation.x = -Math.PI / 2;
+    this.bfpRing = this._mesh(new THREE.TorusGeometry(0.5, 0.008, 6, 64), new THREE.MeshBasicMaterial({ color: '#f6f4f2', transparent: true, opacity: 0.5 }), [0, Y.bfp, 0], this.optics);
+    this.bfpRing.rotation.x = Math.PI / 2;
+    // analyser, tube lens, line sensor
+    this.anaMat = this._std(0x9fd0ff, { transparent: true, opacity: 0.3, roughness: 0.2, emissive: new THREE.Color('#5ac8ff'), emissiveIntensity: 0 });
+    col([[0, Y.ana - 0.012], [0.46, Y.ana - 0.012], [0.46, Y.ana + 0.012], [0, Y.ana + 0.012]], this.anaMat, this.anaMat);
+    lens(Y.tube, 0.44, 0.12);
+    this._box(0.9, 0.06, 0.34, this._std(0x1c2a20, { roughness: 0.4, metalness: 0.3 }), [0, Y.sensor + 0.06, 0], this.optics);
+    this.sensorMat = this._std(0x203040, { emissive: new THREE.Color(IMG), emissiveIntensity: 0.35, roughness: 0.3 });
+    this._box(0.62, 0.02, 0.1, this.sensorMat, [0, Y.sensor + 0.02, 0], this.optics);
+    this._box(0.5, 0.25, 0.3, M.dark, [0, Y.sensor + 0.32, -0.05], this.optics);
+
+    // darkfield illumination ring around the objective tip
+    this.dfMat = this._std(0x2a2440, { emissive: new THREE.Color(ILL), emissiveIntensity: 0, roughness: 0.4 });
+    this.dfRing = this._mesh(new THREE.TorusGeometry(0.74, 0.045, 12, 64), this.dfMat, [0, 0.42, 0], this.optics);
+    this.dfRing.rotation.x = Math.PI / 2;
+    this.dfRays = new THREE.Group(); this.optics.add(this.dfRays);
+    this.dfRayMat = new THREE.LineBasicMaterial({ color: ILL, transparent: true, opacity: 0 });
+    for (let i = 0; i < 10; i++) {
+      const a = Math.PI * (0.55 + (i / 9) * 0.9) + Math.PI, c = Math.cos(a), s = Math.sin(a);
+      const pts = [V3(0.7 * c, 0.4, 0.7 * s), V3(0, 0.02, 0), V3(-1.9 * c, 0.4 * 1.9 / 0.7, -1.9 * s)];
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), this.dfRayMat); l.frustumCulled = false; this.dfRays.add(l);
+    }
+
+    // ---------------------------------------------------------------- beams (translucent envelopes)
+    const bs = Y.bs;
+    this.ill = [
+      this._cone(V3(X.bulb, bs, 0), V3(X.coll, bs, 0), 0.03, 0.36, ILL), // diverging from the plasma
+      this._cone(V3(X.coll, bs, 0), V3(X.ap, bs, 0), 0.36, 0.07, ILL), // source imaged into the aperture diaphragm
+      this._cone(V3(X.ap, bs, 0), V3(X.relay, bs, 0), 0.07, 0.32, ILL), // field diaphragm crops the beam
+      this._cone(V3(X.relay, bs, 0), V3(0, bs, 0), 0.32, 0.2, ILL),
+      this._cone(V3(0, bs, 0), V3(0, Y.bfp, 0), 0.2, 0.06, ILL), // aperture image formed in the pupil
+      this._cone(V3(0, Y.bfp, 0), V3(0, 1.0, 0), 0.06, 0.42, ILL),
+      this._cone(V3(0, 1.0, 0), V3(0, 0.025, 0), 0.42, 0.12, ILL), // uniform field on the wafer
+    ];
+    this.img = [
+      this._cone(V3(0, 0.025, 0), V3(0, 1.0, 0), 0.12, 0.42, IMG), // collection cone (NA)
+      this._cone(V3(0, 1.0, 0), V3(0, Y.tube, 0), 0.42, 0.36, IMG), // infinity space
+      this._cone(V3(0, Y.tube, 0), V3(0, Y.sensor, 0), 0.36, 0.035, IMG), // tube lens forms the image
+    ];
+    this.dfCone = this._cone(V3(0, 0.03, 0), V3(0, 0.95, 0), 0.008, 0.36, SCA);
+    // chromatic focal spread: three wavelengths focusing at different heights
+    this.chroma = new THREE.Group(); this.optics.add(this.chroma);
+    [['#7b3cff', 0.0], ['#2fe07a', 0.05], ['#ff4b2b', 0.1]].forEach(([c, yf]) => {
+      const mat = new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0 });
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * TAU, r = 0.15;
+        const top = V3(r * Math.cos(a), Y.front, r * Math.sin(a)), f = V3(0, 0.025 + yf, 0);
+        const end = f.clone().add(f.clone().sub(top).multiplyScalar(0.35));
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([top, f, end]), mat); l.frustumCulled = false; this.chroma.add(l);
+      }
+    });
+
+    // ---------------------------------------------------------------- wafer, chuck, scanning stage
+    this._box(6.2, 0.3, 6.2, M.dark, [0, -0.72, 0]);
+    this.stage = new THREE.Group(); this.root.add(this.stage);
+    this._box(5.4, 0.22, 1.2, M.iron, [0, -0.47, 0], this.stage);
+    this.waferG = new THREE.Group(); this.stage.add(this.waferG);
+    this._box(5.0, 0.2, 5.0, M.body, [0, -0.25, 0], this.waferG);
+    this._mesh(new THREE.CylinderGeometry(2.35, 2.35, 0.12, 64), M.steel, [0, -0.08, 0], this.waferG);
+    const wm = this._canvasTex(1024, 1024);
+    this.wmCanvas = wm.canvas; this.wmTex = wm.tex; this.wmKey = '';
+    this.waferMat = new THREE.MeshStandardMaterial({ map: wm.tex, roughness: 0.25, metalness: 0.55, transparent: true });
+    const w = this._mesh(new THREE.CircleGeometry(2.3, 96), this.waferMat, [0, 0.003, 0], this.waferG);
+    w.rotation.x = -Math.PI / 2;
+    this._mesh(new THREE.CylinderGeometry(2.3, 2.3, 0.025, 96, 1, true), M.silicon, [0, -0.01, 0], this.waferG);
+    // particle (sub-λ) sitting on the wafer under the objective, with its scattered light
+    this.particle = this._mesh(new THREE.SphereGeometry(0.022, 14, 10), this._std(0xd8d2c6, { emissive: new THREE.Color(SCA), emissiveIntensity: 0.4 }), [0, 0.025, 0], this.waferG);
+    this.sca = this._points(90, SCA, 0.035);
+    this.sca.st.forEach((p) => { p.age = 1 + Math.random(); p.dx = 0; p.dy = 1; p.dz = 0; });
+  }
+
+  // half-sectioned solid of revolution into explicit keep/cover parents
+  _revG(profile, mat, cap, keep, cov) {
+    this._arc(profile, mat, cap, Math.PI / 2, Math.PI, keep);
+    this._arc(profile, this._coverMat(mat), null, -Math.PI / 2, Math.PI, cov);
+  }
+  // translucent beam frustum from a (radius ra) to b (radius rb), in optics coordinates
+  _cone(a, b, ra, rb, color) {
+    const d = b.clone().sub(a);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rb, ra, d.length(), 28, 1, true), mat);
+    m.position.copy(a).addScaledVector(d, 0.5);
+    m.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize());
+    m.renderOrder = 5; m.frustumCulled = false; this.optics.add(m);
+    return m;
+  }
+
+  // ---------------------------------------------------------------- wafer map texture
+  _drawWafer(mode, prog) {
+    const c = this.wmCanvas, g = c.getContext('2d'), S = 1024, R = S / 2, mm = S / 300;
+    const dw = DIE.w * mm, dh = DIE.h * mm;
+    g.clearRect(0, 0, S, S);
+    g.save(); g.beginPath(); g.arc(R, R, R - 2, 0, TAU); g.clip();
+    g.fillStyle = '#4a5260'; g.fillRect(0, 0, S, S);
+    let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const nx = Math.ceil(R / dw) + 1, ny = Math.ceil(R / dh) + 1;
+    const dies = [];
+    for (let j = -ny; j <= ny; j++) for (let i = -nx; i <= nx; i++) {
+      const x = R + (i - 0.5) * dw, y = R + (j - 0.5) * dh;
+      const far = Math.max(Math.hypot(x - R, y - R), Math.hypot(x + dw - R, y - R), Math.hypot(x - R, y + dh - R), Math.hypot(x + dw - R, y + dh - R));
+      if (far > R - 8) continue;
+      dies.push({ i, j, x, y });
+    }
+    for (const d of dies) {
+      let fill = '#66707e';
+      if (mode === 3) { // film thickness variation → die-to-die colour (radial trend + random)
+        const r = Math.hypot(d.x + dw / 2 - R, d.y + dh / 2 - R) / R, v = 0.5 + 0.35 * Math.cos(r * 5) + 0.25 * (rnd() - 0.5);
+        fill = `hsl(${lerp(250, 150, v)}, 45%, ${lerp(38, 52, v)}%)`;
+      }
+      g.fillStyle = fill; g.fillRect(d.x + 1.5, d.y + 1.5, dw - 3, dh - 3);
+      g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(d.x + 6, d.y + 6, dw * 0.55, dh * 0.45); // array block
+      if (mode === 4) {
+        g.fillStyle = 'rgba(90,156,255,0.55)'; g.fillRect(d.x + 6, d.y + 6, dw * 0.55, dh * 0.45);
+        g.fillStyle = 'rgba(255,143,66,0.45)'; g.fillRect(d.x + 6, d.y + dh * 0.5 + 2, dw - 12, dh * 0.5 - 8);
+      }
+    }
+    if (mode === 2) { // three adjacent dies on the centre row: reference, test, reference
+      for (const [i, col] of [[-1, '#5ac8ff'], [0, '#ffc730'], [1, '#5ac8ff']]) {
+        const d = dies.find((q) => q.i === i && q.j === 0); if (!d) continue;
+        g.strokeStyle = col; g.lineWidth = 7; g.strokeRect(d.x + 4, d.y + 4, dw - 8, dh - 8);
+      }
+      const t = dies.find((q) => q.i === 0 && q.j === 0); if (t) { g.fillStyle = '#ff4b4b'; g.beginPath(); g.arc(t.x + dw * 0.62, t.y + dh * 0.4, 5, 0, TAU); g.fill(); }
+    }
+    if (mode === 5) { // scan swaths, filled progressively
+      const sw = dh / 3, n = Math.ceil(S / sw), done = Math.floor(prog * n);
+      for (let k = 0; k < n; k++) {
+        g.fillStyle = k < done ? 'rgba(143,233,255,0.22)' : k === done ? 'rgba(255,199,48,0.35)' : 'rgba(0,0,0,0)';
+        g.fillRect(0, k * sw, k === done ? S * ((prog * n) % 1) : S, sw - 2);
+      }
+    }
+    if (mode === 1 || mode === 6) { // defects: nuisance (grey), killers (red), review sample (ringed)
+      seed = 5;
+      for (let k = 0; k < 160; k++) {
+        const a = rnd() * TAU, r = Math.sqrt(rnd()) * (R - 20), x = R + r * Math.cos(a), y = R + r * Math.sin(a);
+        const killer = rnd() < 0.18;
+        g.fillStyle = killer ? '#ff4b4b' : 'rgba(230,226,220,0.75)';
+        g.beginPath(); g.arc(x, y, killer ? 5 : 3.2, 0, TAU); g.fill();
+        if (mode === 6 && rnd() < 0.12) { g.strokeStyle = '#18ff92'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 11, 0, TAU); g.stroke(); }
+      }
+    }
+    g.restore();
+    // notch at the bottom edge (towards the viewer)
+    g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(R, S - 2, 9, 0, TAU); g.fill(); g.globalCompositeOperation = 'source-over';
+    this.wmTex.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------- per frame
+  tick(state, dt) {
+    const P = this.params, t = this.time, f = state.f || 0;
+    // lift the optics up and back for wafer-level views
+    const lf = P.lift || 0;
+    this.optics.position.set(0, LIFT.y * lf, LIFT.z * lf);
+    this.opticsCover.position.set(0, LIFT.y * lf, LIFT.z * lf);
+    // lamp
+    const lamp = P.lamp || 0;
+    this.bulbMat.emissiveIntensity = 0.3 + 2.2 * lamp * (1 + 0.04 * Math.sin(t * 13));
+    this.lampLight.intensity = 1.4 * lamp;
+    this.specMat.opacity = P.spec || 0;
+    // Köhler diaphragms glow when highlighted
+    this.irisMat.emissiveIntensity = 0.9 * (P.kohler || 0);
+    // polarisation elements
+    const pol = P.pol || 0;
+    this.polMat.emissiveIntensity = this.wpMat.emissiveIntensity = this.anaMat.emissiveIntensity = 0.9 * pol;
+    this.polMat.opacity = this.wpMat.opacity = this.anaMat.opacity = 0.3 + 0.4 * pol;
+    // beams: brightfield illumination down the column; darkfield from the ring
+    const light = P.light || 0, bf = P.bf || 0, df = P.df || 0;
+    // NA demonstration: collection and illumination cones widen with the scroll position
+    const naS = (P.na || 0) > 0.5 ? lerp(0.35, 1, Math.min(1, f * 1.15)) : 1;
+    this.ill.forEach((m, i) => { m.material.opacity = light * (i < 5 ? 0.22 : 0.22 * bf); m.visible = m.material.opacity > 0.005; });
+    this.ill[5].scale.set(naS, 1, naS); this.ill[6].scale.set(naS, 1, naS); this.img[0].scale.set(naS, 1, naS);
+    this.img.forEach((m) => { m.material.opacity = light * 0.2 * bf; m.visible = m.material.opacity > 0.005; });
+    this.pupilBF.material.opacity = light * bf * 0.6; this.pupilDF.material.opacity = light * df * 0.7;
+    this.dfMat.emissiveIntensity = 1.6 * df * light;
+    this.dfRayMat.opacity = 0.7 * df * light; this.dfRays.visible = df > 0.01;
+    const scat = Math.max(P.scatter || 0, df);
+    this.dfCone.material.opacity = 0.22 * df * light + 0.12 * (P.scatter || 0) * light; this.dfCone.visible = this.dfCone.material.opacity > 0.005;
+    this.sensorMat.emissiveIntensity = 0.2 + 0.6 * light * Math.max(bf, df);
+    this.chroma.children.forEach((l) => { l.material.opacity = 0.85 * (P.chroma || 0); });
+    this.chroma.visible = (P.chroma || 0) > 0.01;
+    // particle and scattered photons (particle stays under the objective unless the stage scans)
+    this.particle.visible = (P.particle || 0) > 0.5;
+    const s = this.sca; s.obj.visible = scat > 0.01 && this.particle.visible; s.mat.opacity = scat;
+    if (s.obj.visible) {
+      const px = this.waferG.position.x + this.stage.position.x, pz = this.waferG.position.z + this.stage.position.z;
+      for (let i = 0; i < s.n; i++) {
+        const p = s.st[i], o = i * 3; p.age += dt * 0.8;
+        if (p.age > 1) { p.age = 0; const a = Math.random() * TAU, u = Math.random() * 0.95; p.dx = Math.sqrt(u) * Math.cos(a); p.dz = Math.sqrt(u) * Math.sin(a); p.dy = Math.sqrt(1 - u); }
+        const r = p.age * 0.9;
+        s.pos[o] = px + p.dx * r; s.pos[o + 1] = 0.03 + p.dy * r; s.pos[o + 2] = pz + p.dz * r;
+      }
+      s.geo.attributes.position.needsUpdate = true;
+    }
+    // scanning stage: serpentine swaths under the fixed column
+    const sc = P.scan || 0;
+    this.stage.position.z = sc * 1.4 * Math.sin(t * 0.12);
+    this.waferG.position.x = sc * 1.6 * Math.sin(t * 0.9);
+    // wafer map
+    const mode = Math.round(P.wm || 0), prog = mode === 5 ? Math.round(Math.min(1, f * 1.1) * 40) / 40 : 0;
+    const key = `${mode}|${prog}`;
+    if (key !== this.wmKey) { this.wmKey = key; this._drawWafer(mode, prog); }
+  }
+}
+
+// ---------------------------------------------------------------- stage choreography
+const wafer = (o = {}) => st({ lift: 1, light: 0, lamp: 0.3, particle: 0, closed: 1, ...o });
+export const STATE = {
+  why: wafer({ wm: 1 }),
+  source: st({ spec: 1, light: 0.6 }),
+  illumination: st({ kohler: 1 }),
+  objective: st({ na: 1 }),
+  aberrations: st({ chroma: 1, light: 0.35 }),
+  modes: st({ bf: 0, df: 1, pol: 1 }),
+  detection: st({ scatter: 1, bf: 0.6 }),
+  comparison: wafer({ wm: 2 }),
+  noise: wafer({ wm: 3 }),
+  careareas: wafer({ wm: 4 }),
+  throughput: st({ scan: 1, wm: 5, particle: 0, closed: 1 }),
+  answers: wafer({ wm: 6 }),
+};
+export const HERO_STATE = st({ closed: 1, light: 0.8 });
+export const END_STATE = wafer({ wm: 6 });
+
+export const VIEW = {
+  why: { p: [0.8, 6.2, 5.8], t: [0.2, 0, 0.3], shift: 0.16 },
+  source: { p: [7.7, 3.8, 5.3], t: [5.3, 2.95, 0], shift: 0.17 },
+  illumination: { p: [3.4, 3.7, 9.6], t: [3.0, 2.7, 0], shift: 0.2 },
+  objective: { p: [1.9, 1.7, 5.6], t: [0, 0.95, 0], shift: 0.17 },
+  aberrations: { p: [0.42, 0.36, 1.15], t: [0, 0.12, 0], shift: 0.14 },
+  modes: { p: [1.9, 1.75, 4.9], t: [0, 0.75, 0], shift: 0.15 },
+  detection: { p: [0.7, 0.16, 1.45], t: [0, 0.16, 0], shift: 0.15 },
+  comparison: { p: [0.2, 3.6, 2.6], t: [0, 0, 0.15], shift: 0.15 },
+  noise: { p: [0.8, 6.2, 5.8], t: [0.2, 0, 0.3], shift: 0.16 },
+  careareas: { p: [0.15, 2.9, 2.0], t: [0, 0, 0.1], shift: 0.16 },
+  throughput: { p: [4.6, 5.0, 8.6], t: [0.4, 0.7, 0], shift: 0.15 },
+  answers: { p: [0.8, 6.2, 5.8], t: [0.2, 0, 0.3], shift: 0.16 },
+};
+export const HERO_CAM = { p: [9.5, 6.2, 15.5], t: [2.6, 2.3, 0], shift: 0.2 };
+
+// wafer-map positions (texture u,v → world x,z on a 2.3-radius wafer)
+const wmx = (dieI) => dieI * (DIE.w / 300) * 4.6, wmz = (dieJ) => dieJ * (DIE.h / 300) * 4.6;
+export const LABELS = {
+  why: [['DIE', [wmx(1), 0.02, wmz(1)]], ['KILLER DEFECT', [-0.9, 0.02, -0.6]], ['NOTCH', [0, 0.02, 2.3], 'd']],
+  source: [['PLASMA BULB · BROADBAND', [X.bulb, Y.bs, 0]], ['ELLIPTICAL COLLECTOR', [6.0, Y.bs - 0.45, 0], 'd'], ['DUV → VISIBLE (ILLUSTRATIVE)', [X.bulb - 0.9, Y.bs + 1.0, 0]]],
+  illumination: [['COLLECTOR LENS', [X.coll, Y.bs + 0.42, 0]], ['APERTURE DIAPHRAGM', [X.ap, Y.bs - 0.5, 0], 'd'], ['FIELD DIAPHRAGM', [X.field, Y.bs + 0.5, 0]], ['RELAY LENS', [X.relay, Y.bs - 0.4, 0], 'd']],
+  objective: [['OBJECTIVE', [0.62, 1.3, 0]], ['BACK FOCAL PLANE', [0.5, Y.bfp, 0]], ['NA CONE', [0.25, 0.5, 0], 'd'], ['WAFER', [0.9, 0.01, 0.4], 'd']],
+  aberrations: [['SHORT λ FOCUS', [0, 0.025, 0], 'd'], ['LONG λ FOCUS', [0, 0.125, 0]]],
+  modes: [['DARKFIELD RING', [0.74, 0.42, 0]], ['PUPIL', [0.48, Y.bfp, 0]], ['SPECULAR MISSES PUPIL', [-1.2, 1.1, 0]]],
+  detection: [['PARTICLE ≪ λ', [0, 0.04, 0], 'd'], ['SCATTERED LIGHT', [0.2, 0.32, 0]]],
+  comparison: [['REFERENCE', [wmx(-1), 0.02, 0]], ['TEST', [0, 0.02, 0], 'd'], ['REFERENCE', [wmx(1), 0.02, 0]]],
+  noise: [['FILM THICKNESS VARIES', [-0.8, 0.02, -0.5]], ['DIE-TO-DIE COLOUR', [0.9, 0.02, 0.7], 'd']],
+  careareas: [['ARRAY · QUIET', [-0.05, 0.02, -0.1]], ['LOGIC · NOISY', [0, 0.02, 0.18], 'd']],
+  throughput: [['SCAN SWATH', [1.2, 0.02, 0.6], 'd'], ['XY STAGE', [2.4, -0.5, 0.6]], ['OBJECTIVE', [0.62, 1.3, 0]]],
+  answers: [['KILLER', [-0.9, 0.02, -0.6]], ['NUISANCE', [0.8, 0.02, 0.5], 'd'], ['SENT TO REVIEW', [0.3, 0.02, -1.2]]],
+};
