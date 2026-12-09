@@ -1,6 +1,6 @@
 # Optical patterned-wafer inspection module — specification
 
-Status: **draft for approval** · Author: Claude, for Srinivas Ponnada · Date: 2026-12-09
+Status: **approved 2026-12-09** (decisions recorded in §0) · Author: Claude, for Srinivas Ponnada · Date: 2026-12-09
 
 This document defines the physics, content, software structure and quality checks for a new
 SEMInsight sister module on optical brightfield/darkfield patterned-wafer inspection. No
@@ -18,26 +18,24 @@ labelled **illustrative**.
 
 ---
 
-## 0. Decisions needed from you (judgement calls)
+## 0. Decisions (approved 2026-12-09)
 
-Each item has my recommendation in **bold**. Reply with the number and "agree" or your choice.
-
-| # | Question | Options | Recommendation and reason |
-|---|---|---|---|
-| D1 | Imaging model | (a) partially coherent Abbe source-point summation, scalar; (b) incoherent convolution with an Airy PSF | **(a)**. Brightfield detection of sub-resolution defects is an *interference* effect between the defect's scattered field and the specular field. (b) discards phase, so it cannot reproduce brightfield vs darkfield sensitivity, polarisation filtering or focus-dependent contrast reversal. Cost is handled in a Web Worker (§5.11). |
-| D2 | Small-defect signal scaling (affects stage 7 text and experiment 1) | (a) state d⁶/λ⁴ for all modes, as in your brief; (b) d⁶/λ⁴ for darkfield, ~d³/λ² for brightfield | **(b)**. Darkfield collects scattered *intensity* ∝ \|α\|² ∝ d⁶/λ⁴. Brightfield signal is the cross term 2Re(E_s E_r\*) ∝ \|α\| ∝ d³/λ² while it dominates (small defects). An optics panel would likely probe exactly this point. Experiment 1 then plots both curves. |
-| D3 | Particle on a substrate | (a) free-space Mie only; (b) free-space Mie with a first-order substrate correction (particle driven by incident + Fresnel-reflected field; collect direct + substrate-reflected scattered field; no multiple scattering) | **(b)**, clearly labelled. Free-space Mie alone misses the standing-wave node near a reflective surface, which changes small-particle signals by factors of order 1–4. Rigorous particle-on-substrate solutions (Bobbert–Vlieger, FDTD) are out of browser scope. |
-| D4 | Pattern model | thin-mask (Kirchhoff) reflectance map: each material region gets its complex reflectance from the transfer-matrix stack beneath it; topography ignored | **Agree** with this; it is the standard scalar approximation. Its limits (no 3D topography, no edge diffraction, no rigorous grating response) go in the limitations panel. |
-| D5 | Pattern materials (default die) | e.g. Cu lines in SiO₂ after CMP (flat); W contacts in SiO₂; poly-Si lines on SiO₂ on Si | **Lines/spaces: Cu in SiO₂ (flat); contacts: W in SiO₂; both on a SiO₂ film on Si.** This gives strong material contrast and a film for interference noise. Please confirm, or name the stack you want to discuss in interviews. |
-| D6 | Darkfield geometry | (a) through-the-lens annular illumination just outside the collection NA (collection NA automatically capped below the annulus); (b) grazing oblique illumination from outside the objective | **(a)** as the default, because it uses the same pupil model; (b) as a fixed alternative only if you want it. The UI states the collection-NA cap when darkfield is on. |
-| D7 | Broadband sampling | number of wavelength samples across the band; source spectrum shape | **7 samples, flat spectral weight across the chosen band, labelled illustrative.** No real lamp spectrum is claimed. |
-| D8 | Page format | (a) full journey page like SEM (pinned 3D instrument + HUD); (b) journey without 3D (2D diagrams per stage) | **(a)** for consistency: a generic, sectioned reflected-light inspector (source, collector, Köhler diaphragms, beamsplitter, objective, wafer on stage, tube lens, line sensor). Nothing modelled on a real tool. |
-| D9 | Name and placement | Brand, file name, hub placement | **"OptiInsight", `optics.html`, a fifth card in the hub registry (`src/core/modules.js`)** plus a column in the hub's comparison table and question matrix. Suggest a different name if you prefer. |
-| D10 | Branch | Work branch name; when to merge | **New branch `claude/optical-inspection` for all of this work.** The repository's default branch is `claude/sem-scroll-visualization-r6csbc`, and GitHub Pages deploys from it, so it acts as "main". I will not push to it without asking you. Pushing the work branch also needs your permission (my session rules). |
-| D11 | Test runner | Node's built-in `node --test` (no dependency) or Vitest | **`node --test`**: zero new dependencies, runs the pure physics modules directly. |
-| D12 | Reference data | Mie reference values from `miepython` 3.4 (a published, tested Python implementation) generated offline and committed as a fixture with the generating script; optical constants from the refractiveindex.info database (Polyanskiy, CC0) traced to the primary papers | **Agree** with both; see §5.3, §5.4 for the specific sources and the DUV gaps (D13). |
-| D13 | Organic particle material | no single well-established DUV n,k exists for "organic residue" | **Model as PMMA with literature n,k where available, flag DUV values as uncertain**, or drop the organic option. Your call. |
-| D14 | Citations I cannot verify here | You cite Leng, Eq. 1.5 for brightness ∝ NA⁴/M². I do not have the book in this session. | **I cite it as you gave it and add a second, independent source** (Murphy & Davidson). Please check the equation and page numbers against your copy before you show it. |
+| # | Topic | Decision |
+|---|---|---|
+| D1 | Imaging model | Partially coherent Abbe source-point summation, scalar (§5.2). |
+| D2 | Small-defect scaling | Darkfield ∝ d⁶/λ⁴; brightfield ∝ d³/λ² while the defect field is small (E10). Stage 7 and experiment 1 show both. |
+| D3 | Particle on substrate | Free-space Mie with a labelled first-order substrate correction (§5.3). |
+| D4 | Pattern model | Flat thin-mask reflectance map from the film stack under each region; topography ignored and stated. |
+| D5 | Default die | Cu lines and W contacts in SiO₂ (flat, after CMP), on a SiO₂ film on Si. |
+| D6 | Darkfield | Through-the-lens annular illumination just outside the collection NA; collection NA capped below it and shown in the UI. |
+| D7 | Broadband sampling | Gauss–Legendre quadrature over the band, adaptive 7–15 wavelengths (§5.2, "Band sampling"); flat illustrative spectral weight. |
+| D8 | Page format | Full journey with a generic, sectioned 3D reflected-light inspector. |
+| D9 | Name and placement | OptiInsight, `optics.html`, fifth card in the hub registry, comparison table and question matrix. |
+| D10 | Branch | All work on `claude/optical-inspection`, pushed; nothing merged into the default (deploying) branch without approval. |
+| D11 | Tests | Node's built-in test runner (`npm test` → `node --test`). |
+| D12 | Reference data | Mie fixtures from miepython 3.4 generated offline (script committed); optical constants from refractiveindex.info traced to primary papers. |
+| D13 | Organic particle | PMMA optical constants; deep-UV values flagged as uncertain on the page. |
+| D14 | Citations | Cited as given, plus a second independent source; a list of every book equation/section reference is provided for Srinivas to verify before sharing. |
 
 ---
 
@@ -292,6 +290,16 @@ I(x) = Σ_s w_s · Σ_λ w_λ · | F⁻¹{ P_λ(f) · O_λ(f − s/λ) } |²   (
   Darkfield: the specular order falls outside the collection pupil by construction.
 - Broadband: incoherent sum over wavelength samples λ (D7). Each λ has its own reflectance map
   (thin films change with λ), pupil cut-off and defocus phase.
+
+**Band sampling (D7).** The band integral is evaluated by Gauss–Legendre quadrature over
+[λ_c − Δλ/2, λ_c + Δλ/2] with flat weight. The number of nodes N is chosen from the number of
+thin-film fringe cycles inside the band for the thickest film present,
+n_fr = 2 n t Δλ/λ_c² (from the fringe condition, §5.5): N = clamp(7, 15, ⌈4 n_fr⌉ + 3). The
+sandbox displays N. Rationale (measured, SiO₂ 0–500 nm on Si, error in dR/dt relative to a
+2001-point average): equally spaced nodes with end points, N = 7: 5.6 % (300 ± 10 nm),
+16 % (300 ± 50 nm), 41 % (300 ± 100 nm); Gauss–Legendre N = 7: 0.0 %, 1.3 %, 16 %;
+Gauss–Legendre N = 11: 0.0 %, 0.1 %, 10 %. When even N = 15 leaves more than 2 fringe cycles per
+node, the sandbox warns that the band average is approximate.
 
 **Why not Hopkins/TCC.** The Hopkins transmission cross-coefficient with SOCS decomposition is
 faster for many masks under one source, but our object changes with every control (film, LER,
