@@ -304,3 +304,18 @@ footer a { color: inherit; }
 .oi-exp li { display: grid; gap: 6px; justify-items: start; }
 .oi-exp p { color: var(--dim); font-size: 14.5px; line-height: 1.45; }
 .oi-busy { min-height: 1.4em; }
+
+/* ---------- OptiInsight: applications-engineer section */
+.apps { background: var(--bg); padding: clamp(60px, 9vh, 110px) var(--gut) 80px; position: relative; border-top: 1px solid var(--line); pointer-events: auto; }
+.apps h2 { color: var(--fg); }
+.apps .lab-head { margin-bottom: 30px; }
+.apps-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(24px, 3vw, 48px); align-items: start; }
+.apps .tbl table { font: 400 14px/1.4 var(--sans); }
+.apps .tbl th, .apps .tbl td { white-space: normal; text-align: left; vertical-align: top; padding: 10px 14px 10px 0; }
+.apps .tbl tbody th { font: 400 11px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--fg); width: 9.5em; }
+.apps .tbl td:nth-child(3) { color: var(--dim); }
+.apps-p { color: var(--dim); font-size: 15px; margin-top: 10px; }
+.apps-p b, .apps-list b { color: var(--fg); font-weight: 500; }
+.apps-list { margin-top: 10px; padding-left: 1.2em; display: grid; gap: 8px; color: var(--dim); font-size: 15px; }
+.apps h3.lbl { margin-bottom: 4px; }
+@media (max-width: 1000px) { .apps-grid { grid-template-columns: 1fr; } .apps .tbl { overflow-x: auto; } .apps .tbl table { min-width: 560px; } }

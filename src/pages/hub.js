@@ -16,9 +16,11 @@ const FACTS = {
   tem: { probe: 'Electrons, 60–300 keV, through a foil', signal: 'Transmitted and diffracted electrons, energy loss, X-rays', res: '50–200 pm', depth: 'Foil thickness, < 100 nm', sample: 'Electron-transparent lamella', stages: 12, lab: 'Virtual TEM', gives: 'Atomic structure, defects, interfaces, local chemistry' },
   xrd: { probe: 'X-rays, Cu Kα 8.05 keV', signal: 'Bragg-diffracted X-rays', res: 'Averaged over mm²', depth: '1–100 µm', sample: 'Powder, bulk or thin film', stages: 10, lab: 'Virtual diffractometer', gives: 'Phase, lattice parameter, crystallite size, strain, texture' },
   semi: { probe: 'Currents, fields, photons, ions', signal: 'Voltage, current, capacitance, light, sputtered ions', res: 'µm to wafer scale', depth: 'nm (SIMS) to full wafer', sample: 'Wafer, test structure or device', stages: 10, lab: 'Virtual probe station', gives: 'Resistivity, carrier density and mobility, interface quality, film thickness, dopant profiles' },
+  optics: { probe: 'Broadband or laser light, DUV–visible (illustrative)', signal: 'Reflected (brightfield) or scattered (darkfield) light', res: '≈ 0.61λ/NA, ~100–400 nm; detects much smaller defects', depth: 'Surface and transparent films', sample: 'Patterned wafer, no preparation', stages: 12, lab: 'Virtual inspector', gives: 'Where defects are, wafer-wide, fast; not what they are' },
 };
 // question → [technique key, strength (2 = primary, 1 = supporting), link, method]
 const MATRIX = [
+  ['Where on the wafer are the defects?', { optics: [2, 'optics.html#comparison', 'die-to-die inspection'], sem: [1, 'sem.html#scan', 'review of sampled sites'] }],
   ['What does the surface look like?', { sem: [2, 'sem.html#detectors', 'SE imaging'], tem: [1, 'tem.html#contrast', 'replica / cross-section'] }],
   ['Which phases are present?', { xrd: [2, 'xrd.html#analysis', 'search–match'], tem: [2, 'tem.html#diffraction', 'SAED'], sem: [1, 'sem.html#ebsd', 'EBSD'] }],
   ['How are the atoms arranged at a defect or interface?', { tem: [2, 'tem.html#hrtem', 'HRTEM / STEM'] }],
@@ -39,9 +41,9 @@ document.body.insertAdjacentHTML('afterbegin', `
   <section id="hero" class="hub-hero">
     <div class="hero-text">
       <p class="kicker hero-k">Materials &amp; device characterisation</p>
-      <h1><span>Four ways</span> <span>to question</span> <span>a material.</span></h1>
-      <p class="lede">Scroll-driven journeys through four families of instruments. Each follows the probe from its source to the final number, shows the physics with live readouts and equations, and ends in a virtual instrument you can operate.</p>
-      <div class="chips"><span class="chip"><b>4</b> techniques</span><span class="chip"><b>47</b> stages</span><span class="chip"><b>4</b> virtual instruments</span><a class="chip cta" href="fab.html">Wafer journey →</a></div>
+      <h1><span>Five ways</span> <span>to question</span> <span>a material.</span></h1>
+      <p class="lede">Scroll-driven journeys through five families of instruments. Each follows the probe from its source to the final number, shows the physics with live readouts and equations, and ends in a virtual instrument you can operate.</p>
+      <div class="chips"><span class="chip"><b>5</b> techniques</span><span class="chip"><b>59</b> stages</span><span class="chip"><b>5</b> virtual instruments</span><a class="chip cta" href="fab.html">Wafer journey →</a></div>
     </div>
   </section>
   <section id="modules">
@@ -72,14 +74,14 @@ document.body.insertAdjacentHTML('afterbegin', `
     </a>
   </section>
   <section id="compare">
-    <div class="sec-head"><p class="kicker"><b>05</b> / Side by side</p><h2>What each one sees</h2><p>The same sample looks different to each probe. Resolution, depth and what must be done to the specimen decide which is worth the time.</p></div>
+    <div class="sec-head"><p class="kicker"><b>06</b> / Side by side</p><h2>What each one sees</h2><p>The same sample looks different to each probe. Resolution, depth and what must be done to the specimen decide which is worth the time.</p></div>
     <div class="tbl wide"><table>
       <thead><tr><th></th>${MODULES.map((m) => `<th style="color:${m.accent}">${m.short}</th>`).join('')}</tr></thead>
       <tbody>${[['Probe', 'probe'], ['Signal', 'signal'], ['Lateral resolution', 'res'], ['Depth sampled', 'depth'], ['Specimen', 'sample'], ['Tells you', 'gives']].map(([l, k]) => `<tr><th>${l}</th>${MODULES.map((m) => `<td>${FACTS[m.key][k]}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>
   </section>
   <section id="choose">
-    <div class="sec-head"><p class="kicker"><b>06</b> / Start from the question</p><h2>Which technique answers it</h2><p>Filled markers are the primary method, open ones a supporting route. Each links to the stage that explains it.</p></div>
+    <div class="sec-head"><p class="kicker"><b>07</b> / Start from the question</p><h2>Which technique answers it</h2><p>Filled markers are the primary method, open ones a supporting route. Each links to the stage that explains it.</p></div>
     <div class="tbl wide"><table class="matrix">
       <thead><tr><th>Question</th>${MODULES.map((m) => `<th style="color:${m.accent}">${m.short}</th>`).join('')}</tr></thead>
       <tbody>${MATRIX.map(([q, c]) => `<tr><th>${q}</th>${MODULES.map((m) => { const e = c[m.key]; return e ? `<td><a href="${e[1]}" style="--accent:${m.accent}"><i class="${e[0] === 2 ? 'full' : ''}"></i>${e[2]}</a></td>` : '<td class="none">–</td>'; }).join('')}</tr>`).join('')}</tbody>
@@ -128,6 +130,19 @@ const VIZ = {
     for (let i = 0; i < Math.min(n, upto); i++) { const x = 10 + ((w - 20) * i) / n, y = h - 14 - Math.sqrt(xr.ideal[i] / mx) * (h - 30); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     ctx.stroke();
     ctx.globalAlpha = 0.3; ctx.fillStyle = c; ctx.fillRect(10, h - 13, w - 20, 1); ctx.globalAlpha = 1;
+  },
+  optics(ctx, w, h, t, c) { // three dies, the middle one with a defect; difference trace below
+    const dw = Math.min(w / 3.6, h * 0.62), gap = dw * 0.08, x0 = (w - 3 * dw - 2 * gap) / 2, y0 = 12;
+    for (let d = 0; d < 3; d++) {
+      const x = x0 + d * (dw + gap);
+      ctx.strokeStyle = c; ctx.globalAlpha = 0.35; ctx.strokeRect(x + 0.5, y0 + 0.5, dw, dw * 0.8);
+      ctx.globalAlpha = 0.55; for (let k = 1; k < 9; k++) { const lx = x + (k * dw) / 9; ctx.beginPath(); ctx.moveTo(lx, y0 + 4); ctx.lineTo(lx, y0 + dw * 0.8 - 4); ctx.stroke(); }
+      if (d === 1) { const r = 3 + 2.5 * (0.5 + 0.5 * Math.sin(t * 2)); ctx.globalAlpha = 1; ctx.fillStyle = '#f6f4f2'; ctx.beginPath(); ctx.arc(x + dw * 0.62, y0 + dw * 0.45, r, 0, 7); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1; ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.beginPath();
+    const yb = h - 14;
+    for (let i = 0; i <= 200; i++) { const x = 10 + ((w - 20) * i) / 200, u = i / 200; const spike = Math.exp(-(((u - 0.5) / 0.012) ** 2)) * (h * 0.22); const v = yb - spike - Math.sin(i * 1.7 + t * 3) * 1.2; i ? ctx.lineTo(x, v) : ctx.moveTo(x, v); }
+    ctx.stroke();
   },
   semi(ctx, w, h, t, c) { // C–V curve with a bias marker sweeping
     const X = (v) => 12 + ((v + 3) / 5.5) * (w - 24), Y = (y) => h - 14 - y * (h - 30);

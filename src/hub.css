@@ -44,3 +44,5 @@
 .fab-card .mod-cta { margin-top: 0; }
 .fab-card:hover .mod-cta b { transform: translateX(4px); }
 @media (max-width: 819px) { .fab-card { grid-template-columns: 1fr; } }
+
+.mod:last-child:nth-child(odd) { grid-column: 1 / -1; }
