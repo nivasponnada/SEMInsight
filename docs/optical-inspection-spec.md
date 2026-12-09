@@ -34,7 +34,7 @@ labelled **illustrative**.
 | D10 | Branch | All work on `claude/optical-inspection`, pushed; nothing merged into the default (deploying) branch without approval. |
 | D11 | Tests | Node's built-in test runner (`npm test` → `node --test`). |
 | D12 | Reference data | Mie fixtures from miepython 3.4 generated offline (script committed); optical constants from refractiveindex.info traced to primary papers. |
-| D13 | Organic particle | PMMA optical constants; deep-UV values flagged as uncertain on the page. |
+| D13 | Organic particle | PMMA optical constants, offered only when every wavelength in the band is ≥ 400 nm (the measured range); below that the option is disabled with the reason shown and no extrapolated values are ever used (decision revised 2026-12-09). |
 | D14 | Citations | Cited as given, plus a second independent source; a list of every book equation/section reference is provided for Srinivas to verify before sharing. |
 
 ---
@@ -305,11 +305,18 @@ node, the sandbox warns that the band average is approximate.
 faster for many masks under one source, but our object changes with every control (film, LER,
 defect, λ); Abbe summation is simpler to verify and exact for the same assumptions.
 
-**Grid.** N = 256 samples per die window (128 for previews). Window L chosen as an integer number
-of pattern periods, 4–8 µm, so the pattern is exactly periodic; pupil sampling at
-L·NA/λ ≥ 12 points across the pupil radius is enforced (L enlarged if needed). Detector pixels
-integrate the field intensity over the pixel area (box filter), then are resampled to the chosen
-pixel size.
+**Grid (as implemented, step 4).** N = 128 samples per die window for both preview and full
+model. The spacing is derived from the optics, Δ ≤ λ_min / [4 (NA_c + NA_ill)], which samples the
+image intensity (band limit (NA_c + NA_ill)/λ) at twice its Nyquist rate and keeps every object
+frequency that can reach the pupil far from the grid's Nyquist frequency; L = N·Δ is then rounded
+down to a whole number of pattern periods so the pattern is exactly periodic. This gives
+L ≈ 5 µm at 266 nm, NA 0.9 and ≈ 24–48 points across the pupil radius. Feature geometry finer than
+Δ enters through exact area coverage (lines, rectangles) or supersampling (contacts), i.e. the
+thin-mask zero-order average. Detector pixels: the pixel box transfer function
+sinc(πf_x p)·sinc(πf_y p) is applied to the band-limited intensity, which is then sampled at pixel
+centres (bilinear); fields larger than 128 pixels are cropped around the defect. The original
+plan (N = 256) was dropped because a 256² FFT costs ~5 ms against ~1 ms at 128², which would
+have put broadband + polarisation + median-of-7 well above the 4 s budget.
 
 **Validity.** Scalar (no vector focusing effects, which matter above NA ≈ 0.7: stated);
 thin-mask (no topography, no rigorous grating diffraction: stated); weak multiple scattering
@@ -365,7 +372,7 @@ sources (final choice recorded in a data table with ranges):
 | SiO₂ (fused silica) | Malitson, JOSA 55, 1205 (1965) Sellmeier | 210–6700 nm | 190–205 nm Sellmeier extrapolated (gives 1.5609 at 193 nm); κ = 0; flagged |
 | Cu | Johnson & Christy, PRB 6, 4370 (1972) | 187.9–1937 nm | none (sparse: 49 points) |
 | W | Weaver, Olson & Lynch, PRB 12, 1293 (1975) | 44–4110 nm | none (Rakić 1998 starts at 248 nm, so not used) |
-| PMMA (organic, D13) | Zhang et al. tabulation (400–19 942 nm) | 400–700 nm of the grid | 190–395 nm: Sultanova et al. (2009) formula extrapolated and offset to meet the table at 400 nm, κ = 0 although PMMA absorbs in the deep UV; flagged |
+| PMMA (organic, D13) | Zhang et al. tabulation (400–19 942 nm) | 400–700 nm of the grid | none used: below 400 nm `index()` refuses PMMA and the sandbox disables it (D13). Extrapolated grid values remain in the generated data file but are never returned. |
 
 (Updated 2026-12-09 to the entries actually used; generator: `tools/optics/build_materials.py`.)
 
@@ -449,7 +456,22 @@ default 0) is applied with an FFT phase ramp and removed by phase correlation be
 subtraction, to illustrate why alignment matters.
 Threshold: per care area, t = k σ̂ with σ̂ = 1.4826 · median|D − median D| (robust MAD estimate
 of a Gaussian σ)   (E18). Detections: 8-connected components of |D| > t. Capture: a component
-overlapping the injected defect's footprint. Nuisance: every other component.
+overlapping the pixels where the defect's own noiseless contribution (die with defect − the same
+die imaged without it) is at least half its peak, inside the PSF-dilated footprint. Nuisance:
+every other component. Defect in a reference die: a detection there is a "ghost" and counted as
+nuisance. SNR (E16) uses that noiseless contribution as ΔS and σ̂ of the same difference image that
+sets the threshold (T − L for double arbitration).
+
+**Additions made in step 4 (not in the approved draft).** (1) *Die-to-die intensity
+normalisation* (default on, toggle in the UI): per care area the reference is mapped to the test
+die by the least-squares gain and offset before subtraction. Without it a 1–3 nm film-thickness
+difference shifts every pixel of the array, the whole array becomes one connected detection and
+the comparison is meaningless; real die-to-die comparison applies an equivalent correction.
+(2) *Guard band*: pixels within one PSF radius (0.61 λ/NA_c) of the array/logic boundary and of the
+simulation window's periodic seam are not inspected. Mixed-area pixels at the boundary differ die
+to die (as in real recipes, where care areas avoid region edges); the seam is a numerical
+artefact. (3) The alignment/misregistration control was **not** implemented: dies are rendered on
+one grid with zero misregistration.
 ROC (P4): sweep k; capture probability from 50 independent shot/read noise draws on the fixed
 noiseless images; nuisance count averaged over the same draws. Wafer-noise realisations are fixed
 per session (re-imaging 50 times is too slow), and the plot says so.
@@ -477,9 +499,10 @@ describes rule-based and ML classification generically.
 
 ### 5.11 Performance plan
 
-Cost per full image: (source points ≈ 21) × (wavelengths 7) × (polarisation channels 2) × (dies 3
-shown + up to 4 extra) inverse FFTs of 256². A JS radix-2 FFT of 256² takes ~3–6 ms, so a full
-recompute is roughly 2–4 s for broadband + polarisation + median-of-7. Plan: (1) run in a Web
+Cost per full image (as implemented): (source points 13 BF / 16 DF / 7 OS) × (wavelengths 7–15)
+× (output channels 1–2, 4 for the particle die when unpolarised) × (dies 3 or 1 + N, plus one
+defect-free copy of the defect die) inverse FFTs of 128² (~1 ms each). Measured in Chromium
+(single-core worker): see the step 4 section of the test report; all full recomputes ≤ 2.7 s. Plan: (1) run in a Web
 Worker; (2) object spectra computed once per die/λ/channel and reused across source points (index
 shifts); (3) previews at 128², 1 wavelength, 9 source points (~50 ms); (4) cache noiseless images,
 so noise, threshold, k, care-area and reference changes do not re-image; (5) the FFT from
