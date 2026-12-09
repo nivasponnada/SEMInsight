@@ -139,7 +139,7 @@ test('Detection on rendered images: double arbitration rejects a defect in a ref
   const defect = { type: 'particle', size: 80, material: 'Cu', area: 'array' };
   // defect only in the left reference die: single neighbour flags a ghost, double arbitration does not
   const ref = rendered({ ...BASE, defect: { ...defect, die: 'ref' } });
-  const base = { W: ref.W, areas: ref.areas, footprint: ref.footprint, care: true, kArray: 6, kLogic: 6, read: 0, frames: 64, seed: 3, defectInRef: true };
+  const base = { W: ref.W, areas: ref.areas, footprint: ref.footprint, care: true, norm: true, kArray: 6, kLogic: 6, read: 0, frames: 64, seed: 3, defectInRef: true };
   const single = analyse(ref.means, { ...base, refType: 'single' });
   const dbl = analyse(ref.means, { ...base, refType: 'double' });
   assert.equal(single.ghost, true);
@@ -155,5 +155,10 @@ test('Detection thresholds use the robust per-area noise estimate', () => {
   const ren = rendered({ ...BASE, pattern: 'lines', ler: 1.5, defect: { type: 'none' } });
   const det = detectOnce(ren.means, { refType: 'single', kArray: 5, kLogic: 8, care: true, areas: ren.areas });
   assert.ok(det.sigma[0] > 0 && det.sigma[1] > 0);
-  for (let q = 0; q < det.t.length; q++) assert.equal(det.t[q], (ren.areas[q] ? 8 : 5) * det.sigma[ren.areas[q]]);
+  let guard = 0;
+  for (let q = 0; q < det.t.length; q++) {
+    if (ren.areas[q] === 2) { guard++; assert.equal(det.flags[q], 0); continue; } // guard band: never flagged
+    assert.equal(det.t[q], (ren.areas[q] ? 8 : 5) * det.sigma[ren.areas[q]]);
+  }
+  assert.ok(guard > 0, 'guard band present at the array/logic boundary and the window seam');
 });

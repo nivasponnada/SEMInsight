@@ -224,7 +224,8 @@ export function stackIndices(lambda) {
  *      pattern:'lines'|'contacts'|'none', pitch, film, filmSigma, ler, reference:'single'|'double'|
  *      'median', nRef, defect {type, size, material, area, die:'test'|'ref'}, seed }
  * opts: { N (grid, default 128), full (band + source counts) }
- * @returns { g, ill, band, nSrc, dies: Float64Array[] (intensity on the grid), site, filmT[], subLambda[] }
+ * @returns { g, ill, band, nSrc, dies: Float64Array[] (intensity on the grid), clean: the defect die
+ *   imaged without its defect (or null), site, filmT[], subLambda[] }
  */
 export function simulate(p, { N = 128, full = true } = {}) {
   const ill = illumination(p.mode, p.NA);
@@ -235,6 +236,9 @@ export function simulate(p, { N = 128, full = true } = {}) {
   const defDie = p.defect && p.defect.die === 'ref' ? 0 : 1;
   const dies = [];
   for (let k = 0; k < nDies; k++) dies.push(buildDie(g, p, k, k === defDie ? site : null));
+  // Defect-free copy of the defect die (same film and LER realisation): the noiseless defect
+  // signal ΔS of E16 is the difference between the two, free of die-to-die wafer noise.
+  if (site) dies.push(buildDie(g, p, defDie, null));
   const fLoc = p.pattern === 'lines' ? dies.map((d) => localFill(g, d.covCu)) : dies.map(() => null);
   const dirs = sourceDirections(ill, N_SRC[ill.mode][full ? 0 : 1]);
   const states = polStates(p), outs = outputs(p);
@@ -316,7 +320,8 @@ export function simulate(p, { N = 128, full = true } = {}) {
       }
     });
   });
-  return { g, ill, band, nSrc: nSrcUsed, dies: I, site, filmT: dies.map((d) => d.t), subLambda: subFlags, defDie, nDies };
+  const clean = site ? I.pop() : null;
+  return { g, ill, band, nSrc: nSrcUsed, dies: I, clean, site, filmT: dies.slice(0, nDies).map((d) => d.t), subLambda: subFlags, defDie, nDies };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -341,7 +346,8 @@ export function toPixels(Ig, g, p, { maxPx = 128, cx = g.L / 2, cy = g.L / 2 } =
   }
   fft2(re, im, N, true);
   let W = Math.floor(L / p), x0 = 0, y0 = 0;
-  if (W > maxPx) {
+  const cropped = W > maxPx;
+  if (cropped) {
     W = maxPx;
     x0 = Math.min(L - W * p, Math.max(0, cx - (W * p) / 2));
     y0 = Math.min(L - W * p, Math.max(0, cy - (W * p) / 2));
@@ -353,15 +359,23 @@ export function toPixels(Ig, g, p, { maxPx = 128, cx = g.L / 2, cy = g.L / 2 } =
     const a = (u, v) => re[(((v % N) + N) % N) * N + (((u % N) + N) % N)];
     img[j * W + i] = (1 - ty) * ((1 - tx) * a(ix, iy) + tx * a(ix + 1, iy)) + ty * ((1 - tx) * a(ix, iy + 1) + tx * a(ix + 1, iy + 1));
   }
-  return { img, W, p, x0, y0 };
+  return { img, W, p, x0, y0, cropped };
 }
 
-/** Pixel masks: care areas (0 array, 1 logic) and the defect footprint dilated by `dil` [nm]. */
+/** Care-area id of the guard band excluded from detection. */
+export const GUARD = 2;
+/**
+ * Pixel masks: care areas (0 array, 1 logic, GUARD = 2 excluded) and the defect footprint dilated
+ * by `dil` [nm]. The guard band (one dilation radius) covers the array/logic boundary, where
+ * mixed-area pixels differ die to die, and the seam of the periodic simulation window at x = 0, L,
+ * which is a numerical artefact.
+ */
 export function pixelMasks(pix, g, site, dil, pattern) {
   const { W, p, x0, y0 } = pix, areas = new Uint8Array(W * W), fp = new Uint8Array(W * W);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = x0 + (i + 0.5) * p, y = y0 + (j + 0.5) * p, q = j * W + i;
     areas[q] = pattern !== 'none' && x >= g.L / 2 ? 1 : 0;
+    if (pattern !== 'none' && (Math.abs(x - g.L / 2) < dil || x < dil || x > g.L - dil)) areas[q] = GUARD;
     if (!site) continue;
     for (const sh of site.shapes) {
       if (sh.circle) { const [cx, cy, r] = sh.circle; if (Math.hypot(x - cx, y - cy) <= r + dil) fp[q] = 1; }

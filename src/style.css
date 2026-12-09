@@ -291,3 +291,16 @@ footer a { color: inherit; }
 .hud-pass { grid-template-columns: auto auto auto minmax(0, 1.5fr); column-gap: 14px; }
 .hud-pass b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
 @media (min-width: 820px) { #orbit-hint { left: 62%; } }
+
+/* ---------- optical inspection lab */
+.seg button:disabled { opacity: .35; cursor: not-allowed; }
+.oi-dies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.oi-dies figure, .oi-plots figure { margin: 0; min-width: 0; }
+.oi-dies canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px; background: #000; }
+.oi-dies figcaption, .oi-plots figcaption { font: 400 10px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--dim); padding: 6px 0 0; }
+.oi-pair canvas { aspect-ratio: 1; }
+.oi-plots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 18px 22px; }
+.oi-exp { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; max-width: 80ch; }
+.oi-exp li { display: grid; gap: 6px; justify-items: start; }
+.oi-exp p { color: var(--dim); font-size: 14.5px; line-height: 1.45; }
+.oi-busy { min-height: 1.4em; }
