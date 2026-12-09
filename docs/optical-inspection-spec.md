@@ -323,7 +323,9 @@ defocus symmetric in ±Δz for a real object at σ → 0; darkfield of a uniform
 ### 5.3 Particle scattering (Mie, D3)
 
 **Algorithm.** Bohren–Huffman BHMIE (Appendix A of Bohren & Huffman, 1983): Riccati–Bessel
-functions with downward recurrence for the logarithmic derivative D_n, n_max = x + 4x^{1/3} + 2.
+functions with downward recurrence for the logarithmic derivative D_n. Terms: n_max = x + 4.05x^{1/3} + 2
+(Wiscombe 1980; Bohren–Huffman use 4x^{1/3}); D_n recurrence started at max(n_max, |mx|) + 15 + |mx|/2
+(the book's +15 is not converged for |mx| ≳ 50; see test report).
 Outputs Q_ext, Q_sca, Q_back, g and the amplitude functions S₁(θ), S₂(θ). Implemented in
 `mie.js` (pure, complex arithmetic inline), ported from the published algorithm, not from any
 copyrighted code listing.
@@ -344,8 +346,9 @@ Stated limitation: errors grow for metallic particles and for d ≳ λ.
 
 **Validity.** Homogeneous spheres; any size parameter (tested to x = 100); medium air.
 
-**Tests.** (1) Mie → Rayleigh for x = 0.01, 0.05 (Q_sca relative error < 1e-3). (2) Bohren–Huffman
-example m = 1.55, x = 5.213: Q_sca = 3.1054 (book value, 4 significant figures). (3) A grid of
+**Tests.** (1) Mie → Rayleigh for x = 0.01, 0.05 (Q_sca relative error < 1e-3 where |m|x ≤ 0.1; error falls as x²). (2) Bohren–Huffman
+example m = 1.55, x = 5.213: Q_sca = 3.105 (4 s.f.); at the book's exact x = 2π·0.525/0.6328 = 5.21282:
+Q_sca = 3.10543, Q_back = 2.92534 (corrected 2026-12-09; the draft mixed the two). (3) A grid of
 fixtures from miepython 3.4 (m ∈ {1.5, 1.5+0.1i, 3.9+0.02i, 0.2+3.0i}, x ∈ {0.1, 1, 5, 20}) for Q_ext,
 Q_sca, Q_back and S₁, S₂ at 5 angles, relative tolerance 1e-6. (4) Optical theorem consistency:
 Q_ext = (4/x²) Re S(0).
@@ -356,13 +359,15 @@ Tabulated n, κ from the refractiveindex.info database (CC0), each entry traced 
 source, interpolated linearly in wavelength on a 5 nm grid from 190 to 700 nm. Proposed primary
 sources (final choice recorded in a data table with ranges):
 
-| Material | Primary source | Covers | Gap and fallback |
+| Material | Source used (as implemented) | Covers | Gap and fallback |
 |---|---|---|---|
-| Si (crystalline) | Aspnes & Studna, PRB 27, 985 (1983) | 0.21–0.83 µm | 190–210 nm from another tabulation in the same database (to be named), or the band floor is raised to 210 nm for Si |
-| SiO₂ (fused silica) | Malitson, JOSA 55, 1205 (1965) Sellmeier | 0.21–6.7 µm | 190–210 nm: Sellmeier extrapolation flagged, or a VUV dataset |
-| Cu | Johnson & Christy, PRB 6, 4370 (1972) | 0.188–1.94 µm | none |
-| W | Rakić et al., Appl. Opt. 37, 5271 (1998) or Werner et al. (2009) | DUV–IR | check coverage |
-| Organic (D13) | PMMA tabulations | visible | DUV uncertain: flagged |
+| Si (crystalline) | Aspnes & Studna, PRB 27, 985 (1983) | 206.6–826.6 nm | 190–205 nm from Franta et al. (25 °C tabulation, same database); flagged |
+| SiO₂ (fused silica) | Malitson, JOSA 55, 1205 (1965) Sellmeier | 210–6700 nm | 190–205 nm Sellmeier extrapolated (gives 1.5609 at 193 nm); κ = 0; flagged |
+| Cu | Johnson & Christy, PRB 6, 4370 (1972) | 187.9–1937 nm | none (sparse: 49 points) |
+| W | Weaver, Olson & Lynch, PRB 12, 1293 (1975) | 44–4110 nm | none (Rakić 1998 starts at 248 nm, so not used) |
+| PMMA (organic, D13) | Zhang et al. tabulation (400–19 942 nm) | 400–700 nm of the grid | 190–395 nm: Sultanova et al. (2009) formula extrapolated and offset to meet the table at 400 nm, κ = 0 although PMMA absorbs in the deep UV; flagged |
+
+(Updated 2026-12-09 to the entries actually used; generator: `tools/optics/build_materials.py`.)
 
 Tests: interpolation reproduces table nodes exactly; Si at 633 nm gives R ≈ 0.35 at normal
 incidence (E11).
@@ -524,7 +529,7 @@ a model of any commercial tool.
 | x, Rayleigh Q_sca (E9) | d 20 nm, λ 266, m 1.5 | x = 0.2362, Q_sca = 7.18 × 10⁻⁴, σ_sca = 0.226 nm² |
 | DF signal ratio (E10) | d 40 vs 20 nm, Rayleigh | 64× |
 | BF signal ratio (E10) | d 40 vs 20 nm, small-defect | 8× |
-| Mie (BH example) | m 1.55, x 5.213 | Q_sca = 3.105 |
+| Mie (BH example) | m 1.55, x 5.213 (book: x 5.21282) | Q_sca = 3.105 (book x: 3.10543) |
 | Quarter-wave AR (E11) | 1.38 on 1.52, normal | R = 1.26 % |
 | Bare Si | 633 nm, ñ 3.882+0.019i | R = 34.85 % |
 | Fringe period | SiO₂ on Si, 532 nm / 266 nm | 182 nm / 88.7 nm |
