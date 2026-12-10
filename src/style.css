@@ -333,10 +333,14 @@ footer a { color: inherit; }
 .lab.l span.has-info::after { left: auto; right: 0; }
 .lab.live span.has-info:hover::after, .lab.live span.has-info:focus::after { opacity: 1; transform: none; }
 
-/* ---------- author credit */
-.foot-meta .credit { color: #cfc9c2; }
-.foot-meta .credit b { color: #f6f4f2; font-weight: 500; }
-.foot-meta .contact { font: 400 11px var(--mono); letter-spacing: .05em; color: var(--dim); }
-.foot-meta .contact a { color: #f6f4f2; text-decoration: none; border-bottom: 1px solid var(--line); }
-.foot-meta .contact a:hover { border-color: #f6f4f2; }
-.foot-meta .mail { user-select: all; color: #cfc9c2; }
+/* ---------- author credit: stacked, one item per line */
+.foot-meta .author { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 3px; }
+.foot-meta .author p { margin: 0; }
+.foot-meta .author .by { font: 400 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin-bottom: 4px; }
+.foot-meta .author .name { font: 600 21px/1.2 var(--sans); color: #f6f4f2; letter-spacing: -.005em; }
+.foot-meta .author .role { font: 400 14.5px/1.35 var(--sans); color: #cfc9c2; }
+.foot-meta .author .link { font: 400 12px/1.5 var(--mono); letter-spacing: .02em; color: #cfc9c2; }
+.foot-meta .author .role + .link { margin-top: 8px; }
+.foot-meta .author a { color: #f6f4f2; text-decoration: none; border-bottom: 1px solid var(--line); }
+.foot-meta .author a:hover { border-color: #f6f4f2; }
+.foot-meta .author .mail { user-select: all; }
