@@ -134,9 +134,9 @@ export function boot(cfg) {
   const PARAMS = [...new Set(KEYS.flatMap((k) => [...Object.keys(k.s || {}), ...Object.keys(k.s2 || {})]))];
 
   const labelLayer = $('#labels');
-  const labelEls = STAGES.map((s) => [...(s.labels || []).map((l) => [l[0], l[1], l[2], s.cam2 ? 0 : -1]), ...(s.labels2 || []).map((l) => [l[0], l[1], l[2], 1])].map(([text, pos, dir, view]) => {
+  const labelEls = STAGES.map((s) => [...(s.labels || []).map((l) => [l[0], l[1], l[2], s.cam2 ? 0 : -1, l[3]]), ...(s.labels2 || []).map((l) => [l[0], l[1], l[2], 1, l[3]])].map(([text, pos, dir, view, info]) => {
     const el = document.createElement('div'); el.className = 'lab' + (pos[0] < (s.labelSplit ?? -0.2) ? ' l' : '') + (dir ? ' d' : ''); el.style.setProperty('--accent', s.accent);
-    el.innerHTML = `<i></i><span>${text}</span>`; labelLayer.appendChild(el); return { el, pos, on: false, view };
+    el.innerHTML = `<i></i><span${info ? ` class="has-info" tabindex="0" data-info="${info.replace(/"/g, '&quot;')}"` : ''}>${text}${info ? ' <b>ⓘ</b>' : ''}</span>`; labelLayer.appendChild(el); return { el, pos, on: false, view };
   }));
 
   // ------------------------------------------------------------------ HUD
@@ -283,7 +283,8 @@ export function boot(cfg) {
           scene.project(L.pos, proj);
           L.el.style.transform = `translate(${proj.x.toFixed(1)}px, ${proj.y.toFixed(1)}px)`;
           L.el.style.opacity = proj.vis ? (hold_ * vw).toFixed(3) : 0;
-        } else if (L.on) L.el.style.opacity = 0;
+          L.el.classList.toggle('live', proj.vis && hold_ * vw > 0.6);
+        } else if (L.on) { L.el.style.opacity = 0; L.el.classList.remove('live'); }
         L.on = on;
       }));
     }

@@ -17,6 +17,8 @@ const DIE = { w: 26, h: 33 }; // mm, for the wafer map texture (illustrative die
 
 const BASE = { closed: 0, lift: 0, light: 1, lamp: 1, bf: 1, df: 0, pol: 0, kohler: 0, chroma: 0, na: 0, particle: 1, scatter: 0, scan: 0, wm: 0, spec: 0 };
 const st = (o) => ({ ...BASE, ...o });
+// Exemplar defects drawn at fixed wafer positions so labels point at real markers (world x, z).
+const EX = { killer: [-0.9, -0.6], nuisance: [0.8, 0.5], review: [0.3, -1.2] };
 
 export class OpticsScene extends Scene3D {
   build() {
@@ -45,21 +47,55 @@ export class OpticsScene extends Scene3D {
     const ring = (at, ri, ro, h, mat, onArm) => (onArm ? arm : col)([[ri, at - h], [ro, at - h], [ro, at + h], [ri, at + h]], mat, M.cut);
 
     // ---------------------------------------------------------------- lamp housing (on the arm)
-    arm([[0.62, 5.0], [0.7, 5.0], [0.7, 6.5], [0, 6.5], [0, 6.42], [0.62, 6.42]], M.body, M.cut);
-    // elliptical reflector: one focus at the bulb, opening towards the collector
-    const refl = []; for (let i = 0; i <= 14; i++) { const u = i / 14, xx = lerp(6.3, 5.15, u); refl.push([0.08 + 0.5 * Math.sqrt(Math.max(0, 1 - ((xx - 5.15) / 1.15 - 1) ** 2)), xx]); }
-    const reflP = [...refl, ...refl.slice().reverse().map(([r, x]) => [r + 0.04, x])];
-    arm(reflP, M.steel, M.cut);
+    // Generic laser-sustained-plasma (LSP) lamp, as described in the public literature: a pump laser is
+    // folded down through a dichroic mirror and focused into a xenon bulb at the lower focus F1 of an
+    // ellipsoidal reflector; the reflector images the plasma towards the upper focus F2, and the dichroic
+    // turns the broadband light into the illumination arm while transmitting the pump wavelength.
+    const L = this.lsp = { x: X.bulb, f1: Y.bs - 1.35, f2: Y.bs + 0.15, a: 0.95 };
+    L.c = (L.f2 - L.f1) / 2; L.b = Math.sqrt(L.a * L.a - L.c * L.c); L.yc = L.f1 + L.c; L.top = L.f1 + 0.45;
+    const lampK = new THREE.Group(); lampK.position.set(L.x, 0, 0); this.optics.add(lampK);
+    const lampC = new THREE.Group(); lampC.position.set(L.x, 0, 0); this.opticsCover.add(lampC);
+    const rEll = (y) => L.b * Math.sqrt(Math.max(0, 1 - ((y - L.yc) / L.a) ** 2));
+    const inner = []; for (let i = 0; i <= 40; i++) { const y = lerp(L.yc - L.a + 0.08, L.top, i / 40); inner.push([Math.max(0.06, rEll(y)), y]); }
+    const reflP = [...inner, ...inner.slice().reverse().map(([r, y]) => [r + 0.035, y])];
+    this._arc(reflP, M.steel, M.cut, Math.PI / 2, Math.PI, lampK, 72);
+    this._arc(reflP, this._coverMat(M.steel), null, -Math.PI / 2, Math.PI, lampC, 72);
+    // lamp can and the dichroic chamber above it (back wall and plates only, so the light path stays visible)
+    const can = [[0.66, L.f1 - 0.32], [0.72, L.f1 - 0.32], [0.72, L.top + 0.05], [0.66, L.top + 0.05]];
+    this._arc(can, M.body, M.cut, Math.PI / 2, Math.PI, lampK, 72);
+    this._arc(can, this._coverMat(M.body), null, -Math.PI / 2, Math.PI, lampC, 72);
+    this._box(1.5, 1.6, 0.08, M.dark, [L.x + 0.25, Y.bs + 0.45, -0.62], this.optics);
+    this._box(1.5, 0.08, 1.2, M.body, [L.x + 0.25, Y.bs + 1.25, -0.02], this.optics);
+    this._box(0.7, 0.08, 1.2, M.body, [L.x + 0.65, L.top + 0.09, -0.02], this.optics);
+    arm([[0.52, 5.0], [0.6, 5.0], [0.6, L.x - 0.32], [0.52, L.x - 0.32]], M.body, M.cut);
+    // xenon bulb (quartz envelope), electrodes on the axis, plasma at F1
+    this._mesh(new THREE.SphereGeometry(0.16, 40, 28), this._std(0xeeeaff, { transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0 }), [L.x, L.f1, 0], this.optics).scale.set(1, 1.3, 1);
+    this._rod(V3(L.x, L.f1 - 0.03, 0), V3(L.x, L.f1 - 0.75, 0), 0.022, M.steel, this.optics);
+    this._rod(V3(L.x, L.f1 + 0.03, 0), V3(L.x, L.f1 + 0.24, 0), 0.016, M.steel, this.optics);
     this.bulbMat = this._std(0xffffff, { emissive: new THREE.Color('#e6dcff'), emissiveIntensity: 2.2, roughness: 0.3 });
-    this.bulb = this._mesh(new THREE.SphereGeometry(0.075, 32, 24), this.bulbMat, [X.bulb, Y.bs, 0], this.optics);
-    this._mesh(new THREE.SphereGeometry(0.17, 40, 28), this._std(0xeeeaff, { transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0 }), [X.bulb, Y.bs, 0], this.optics).scale.set(1.35, 1, 1);
-    this.lampLight = new THREE.PointLight(0xd8ccff, 1.4, 3); this.lampLight.position.set(X.bulb, Y.bs, 0.3); this.optics.add(this.lampLight);
+    this.bulb = this._mesh(new THREE.SphereGeometry(0.045, 32, 24), this.bulbMat, [L.x, L.f1, 0], this.optics);
+    // dichroic mirror at 45° (reflects broadband towards the arm, transmits the pump) and the pump fold mirror
+    const dich = this._box(0.5, 0.018, 0.56, this._std(0xb9a7ff, { transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.2, emissive: new THREE.Color('#6b4bd6'), emissiveIntensity: 0.25 }), [L.x, Y.bs, 0], this.optics);
+    dich.rotation.z = -Math.PI / 4;
+    const fold = this._box(0.26, 0.022, 0.3, M.steel, [L.x, Y.bs + 0.95, 0], this.optics); fold.rotation.z = Math.PI / 4;
+    this._box(0.7, 0.32, 0.36, M.dark, [L.x + 1.25, Y.bs + 0.95, 0], this.optics); // pump laser head (fibre-coupled, generic)
+    this._rod(V3(L.x + 0.9, Y.bs + 0.95, 0), V3(L.x + 0.82, Y.bs + 0.95, 0), 0.07, M.steel, this.optics);
+    // light paths: pump (pink) and broadband (lilac) envelopes
+    const PUMP = '#ff5fa2', bbR = (y) => rEll(L.top) * (L.f2 - y) / (L.f2 - L.top);
+    this.lampBeams = [
+      this._cone(V3(L.x + 0.82, Y.bs + 0.95, 0), V3(L.x, Y.bs + 0.95, 0), 0.05, 0.05, PUMP),
+      this._cone(V3(L.x, Y.bs + 0.95, 0), V3(L.x, L.f1, 0), 0.05, 0.004, PUMP),
+      this._cone(V3(L.x, L.f1 - 0.12, 0), V3(L.x, L.top, 0), rEll(L.f1 - 0.12) * 0.92, rEll(L.top), ILL),
+      this._cone(V3(L.x, L.top, 0), V3(L.x, Y.bs, 0), rEll(L.top), bbR(Y.bs), ILL),
+      this._cone(V3(L.x, Y.bs, 0), V3(L.x - (L.f2 - Y.bs), Y.bs, 0), bbR(Y.bs), 0.012, ILL),
+    ];
+    this.lampLight = new THREE.PointLight(0xd8ccff, 1.4, 3); this.lampLight.position.set(X.bulb, this.lsp.f1, 0.35); this.optics.add(this.lampLight);
     // spectrum ribbon (illustrative: DUV to visible)
     const sp = this._canvasTex(256, 16), g = sp.canvas.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0);
     [['#3a1a6b', 0], ['#7b3cff', 0.2], ['#3a6bff', 0.45], ['#2fe07a', 0.62], ['#ffe23a', 0.78], ['#ff4b2b', 1]].forEach(([c, s]) => gr.addColorStop(s, c));
     g.fillStyle = gr; g.fillRect(0, 0, 256, 16); sp.tex.needsUpdate = true;
     this.specMat = new THREE.MeshBasicMaterial({ map: sp.tex, transparent: true, opacity: 0, toneMapped: false, side: THREE.DoubleSide });
-    this._mesh(new THREE.PlaneGeometry(1.6, 0.12), this.specMat, [X.bulb - 0.2, Y.bs + 1.0, 0], this.optics);
+    this._mesh(new THREE.PlaneGeometry(1.6, 0.12), this.specMat, [X.bulb - 1.0, Y.bs + 1.55, 0], this.optics);
 
     // ---------------------------------------------------------------- Köhler arm
     arm([[0.52, 1.0], [0.6, 1.0], [0.6, 5.0], [0.52, 5.0]], M.body, M.cut);
@@ -113,7 +149,7 @@ export class OpticsScene extends Scene3D {
     // ---------------------------------------------------------------- beams (translucent envelopes)
     const bs = Y.bs;
     this.ill = [
-      this._cone(V3(X.bulb, bs, 0), V3(X.coll, bs, 0), 0.03, 0.36, ILL), // diverging from the plasma
+      this._cone(V3(X.bulb - 0.15, bs, 0), V3(X.coll, bs, 0), 0.012, 0.36, ILL), // diverging from the plasma image at F2
       this._cone(V3(X.coll, bs, 0), V3(X.ap, bs, 0), 0.36, 0.07, ILL), // source imaged into the aperture diaphragm
       this._cone(V3(X.ap, bs, 0), V3(X.relay, bs, 0), 0.07, 0.32, ILL), // field diaphragm crops the beam
       this._cone(V3(X.relay, bs, 0), V3(0, bs, 0), 0.32, 0.2, ILL),
@@ -226,6 +262,16 @@ export class OpticsScene extends Scene3D {
         g.beginPath(); g.arc(x, y, killer ? 5 : 3.2, 0, TAU); g.fill();
         if (mode === 6 && rnd() < 0.12) { g.strokeStyle = '#18ff92'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 11, 0, TAU); g.stroke(); }
       }
+      // exemplars under the labels: larger markers with a halo so the label clearly points at one defect
+      const cx = (wx) => ((wx / 2.3 + 1) / 2) * S;
+      const mark = ([wx, wz], fill, ring) => {
+        const x = cx(wx), y = cx(wz);
+        g.fillStyle = 'rgba(0,0,0,0.45)'; g.beginPath(); g.arc(x, y, 17, 0, TAU); g.fill();
+        g.fillStyle = fill; g.beginPath(); g.arc(x, y, 8, 0, TAU); g.fill();
+        if (ring) { g.strokeStyle = ring; g.lineWidth = 3.5; g.beginPath(); g.arc(x, y, 15, 0, TAU); g.stroke(); }
+      };
+      mark(EX.killer, '#ff4b4b', mode === 6 ? null : '#ffffff');
+      if (mode === 6) { mark(EX.nuisance, 'rgba(230,226,220,0.95)'); mark(EX.review, '#ff4b4b', '#18ff92'); }
     }
     g.restore();
     // notch at the bottom edge (towards the viewer)
@@ -244,6 +290,7 @@ export class OpticsScene extends Scene3D {
     const lamp = P.lamp || 0;
     this.bulbMat.emissiveIntensity = 0.3 + 2.2 * lamp * (1 + 0.04 * Math.sin(t * 13));
     this.lampLight.intensity = 1.4 * lamp;
+    this.lampBeams.forEach((m, i) => { m.material.opacity = (i < 2 ? 0.55 : 0.2) * lamp; m.visible = lamp > 0.05; });
     this.specMat.opacity = P.spec || 0;
     // Köhler diaphragms glow when highlighted
     this.irisMat.emissiveIntensity = 0.9 * (P.kohler || 0);
@@ -293,25 +340,25 @@ export class OpticsScene extends Scene3D {
 // ---------------------------------------------------------------- stage choreography
 const wafer = (o = {}) => st({ lift: 1, light: 0, lamp: 0.3, particle: 0, closed: 1, ...o });
 export const STATE = {
-  why: wafer({ wm: 1 }),
+  why: wafer({ wm: 1 , still: 1 }),
   source: st({ spec: 1, light: 0.6 }),
   illumination: st({ kohler: 1 }),
   objective: st({ na: 1 }),
   aberrations: st({ chroma: 1, light: 0.35 }),
   modes: st({ bf: 0, df: 1, pol: 1 }),
   detection: st({ scatter: 1, bf: 0.6 }),
-  comparison: wafer({ wm: 2 }),
-  noise: wafer({ wm: 3 }),
-  careareas: wafer({ wm: 4 }),
+  comparison: wafer({ wm: 2 , still: 1 }),
+  noise: wafer({ wm: 3 , still: 1 }),
+  careareas: wafer({ wm: 4 , still: 1 }),
   throughput: st({ scan: 1, wm: 5, particle: 0, closed: 1 }),
-  answers: wafer({ wm: 6 }),
+  answers: wafer({ wm: 6 , still: 1 }),
 };
 export const HERO_STATE = st({ closed: 1, light: 0.8 });
 export const END_STATE = wafer({ wm: 6 });
 
 export const VIEW = {
   why: { p: [0.8, 6.2, 5.8], t: [0.2, 0, 0.3], shift: 0.16 },
-  source: { p: [8.4, 4.1, 6.6], t: [5.1, 2.85, 0], shift: 0.1, shiftY: -0.1 },
+  source: { p: [9.9, 3.1, 10.2], t: [6.2, 2.25, 0], shift: 0.13, shiftY: 0.02 },
   illumination: { p: [3.6, 3.9, 11.2], t: [3.2, 2.6, 0], shift: 0.12, shiftY: -0.1 },
   objective: { p: [1.9, 1.7, 5.6], t: [0, 0.95, 0], shift: 0.17 },
   aberrations: { p: [0.42, 0.36, 1.15], t: [0, 0.12, 0], shift: 0.14 },
@@ -328,8 +375,13 @@ export const HERO_CAM = { p: [9.5, 6.2, 15.5], t: [2.6, 2.3, 0], shift: 0.2 };
 // wafer-map positions (texture u,v → world x,z on a 2.3-radius wafer)
 const wmx = (dieI) => dieI * (DIE.w / 300) * 4.6, wmz = (dieJ) => dieJ * (DIE.h / 300) * 4.6;
 export const LABELS = {
-  why: [['DIE', [wmx(1), 0.02, wmz(1)]], ['KILLER DEFECT', [-0.9, 0.02, -0.6]], ['NOTCH', [0, 0.02, 2.3], 'd']],
-  source: [['PLASMA BULB · BROADBAND', [X.bulb, Y.bs, 0]], ['ELLIPTICAL COLLECTOR', [6.0, Y.bs - 0.45, 0], 'd'], ['DUV → VISIBLE (ILLUSTRATIVE)', [X.bulb - 0.9, Y.bs + 1.0, 0]]],
+  why: [['DIE', [wmx(1), 0.02, wmz(1)], null, 'One copy of the chip; a 300 mm wafer carries hundreds.'], ['KILLER DEFECT', [EX.killer[0], 0.02, EX.killer[1]], null, 'A defect that makes this die fail; yield follows Y = exp(−D₀A).'], ['NOTCH', [0, 0.02, 2.3], 'd', 'Marks the crystal orientation so every tool aligns the wafer the same way.']],
+  source: [
+    ['PUMP LASER', [X.bulb + 1.2, Y.bs + 1.12, 0], null, 'A continuous laser is focused into the bulb and keeps a small xenon plasma hot; its own wavelength is not used for imaging.'],
+    ['DICHROIC MIRROR', [X.bulb + 0.12, Y.bs - 0.05, 0.1], 'd', 'Reflects the broadband plasma light into the illumination optics and transmits the pump wavelength.'],
+    ['XENON PLASMA AT F1', [X.bulb, Y.bs - 1.35, 0], 'd', 'The laser-sustained plasma radiates continuously from the deep UV to the visible (illustrative).'],
+    ['ELLIPSOIDAL REFLECTOR', [X.bulb + 0.55, Y.bs - 0.95, 0], null, 'Collects light from the plasma at one focus and converges it to the second focus, here folded by the dichroic.'],
+  ],
   illumination: [['COLLECTOR LENS', [X.coll, Y.bs + 0.42, 0]], ['APERTURE DIAPHRAGM', [X.ap, Y.bs - 0.5, 0], 'd'], ['FIELD DIAPHRAGM', [X.field, Y.bs + 0.5, 0]], ['RELAY LENS', [X.relay, Y.bs - 0.4, 0], 'd']],
   objective: [['OBJECTIVE', [0.62, 1.3, 0]], ['BACK FOCAL PLANE', [0.5, Y.bfp, 0]], ['NA CONE', [0.25, 0.5, 0], 'd'], ['WAFER', [0.9, 0.01, 0.4], 'd']],
   aberrations: [['SHORT λ FOCUS', [0, 0.025, 0], 'd'], ['LONG λ FOCUS', [0, 0.125, 0]]],
@@ -339,5 +391,5 @@ export const LABELS = {
   noise: [['FILM THICKNESS VARIES', [-0.8, 0.02, -0.5]], ['DIE-TO-DIE COLOUR', [0.9, 0.02, 0.7], 'd']],
   careareas: [['ARRAY · QUIET', [-0.05, 0.02, -0.1]], ['LOGIC · NOISY', [0, 0.02, 0.18], 'd']],
   throughput: [['SCAN SWATH', [1.2, 0.02, 0.6], 'd'], ['XY STAGE', [2.4, -0.5, 0.6]], ['OBJECTIVE', [0.62, 1.3, 0]]],
-  answers: [['KILLER', [-0.9, 0.02, -0.6]], ['NUISANCE', [0.8, 0.02, 0.5], 'd'], ['SENT TO REVIEW', [0.3, 0.02, -1.2]]],
+  answers: [['KILLER', [EX.killer[0], 0.02, EX.killer[1]], null, 'Red: a defect of interest that would kill the die, such as a bridge or an open. Classification ranks these first.'], ['NUISANCE', [EX.nuisance[0], 0.02, EX.nuisance[1]], 'd', 'Grey: a real but harmless signal, such as colour variation or grain. Filtering these keeps review useful.'], ['SENT TO REVIEW', [EX.review[0], 0.02, EX.review[1]], null, 'Green ring: a sampled candidate imaged by SEM review to confirm what it is. Reviews needed ≈ k / purity.']],
 };

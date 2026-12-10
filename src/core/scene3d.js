@@ -192,7 +192,8 @@ export class Scene3D {
     // portrait screens: pull back so the subject still fits the narrower frustum
     const pull = this.camera.aspect < 1 ? 1 + (1 - this.camera.aspect) * 1.1 : 1;
     const off = this.camPos.clone().sub(this.camTgt).multiplyScalar(pull);
-    const sway = this.reduced ? 0 : (P.closed || 0) * 0.35 * Math.sin(this.time * 0.35) + this.pointer.x * 0.06;
+    const calm = 1 - (P.still || 0); // views that must hold still (e.g. labelled wafer maps)
+    const sway = this.reduced ? 0 : calm * ((P.closed || 0) * 0.35 * Math.sin(this.time * 0.35) + this.pointer.x * 0.06);
     // user orbit: wrap yaw so easing home takes the short way round
     const o = this.orbit, ko = 1 - Math.exp(-dt * 9);
     if (o.tYaw === 0 && Math.abs(o.yaw) > Math.PI) o.yaw -= Math.round(o.yaw / TAU) * TAU;
@@ -204,7 +205,7 @@ export class Scene3D {
     }
     off.applyAxisAngle(V3(0, 1, 0), sway + o.yaw);
     this.camera.position.copy(this.camTgt).add(off);
-    this.camera.position.y += this.pointer.y * -0.02 * off.length();
+    this.camera.position.y += calm * this.pointer.y * -0.02 * off.length();
     this.camera.lookAt(this.camTgt);
     this.camera.setViewOffset(this.w, this.h, -this.w * this.shift, -this.h * this.shiftY, this.w, this.h);
     // cover half: slides out towards the viewer and fades

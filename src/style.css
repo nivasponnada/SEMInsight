@@ -320,3 +320,15 @@ footer a { color: inherit; }
 .apps h3.lbl { margin-bottom: 4px; }
 .apps-grid > div { min-width: 0; }
 @media (max-width: 1000px) { .apps-grid { grid-template-columns: minmax(0, 1fr); } .apps .tbl { overflow-x: auto; } .apps .tbl table { min-width: 560px; } }
+
+/* ---------- label explanations (hover or focus) */
+.lab span.has-info b { font-weight: 400; color: var(--accent); margin-left: 2px; }
+.lab.live span.has-info { pointer-events: auto; cursor: help; }
+.lab span.has-info::after {
+  content: attr(data-info); position: absolute; left: 0; top: calc(100% + 6px); width: 240px; white-space: normal;
+  font: 400 12.5px/1.4 var(--sans); letter-spacing: 0; text-transform: none; color: #f6f4f2;
+  background: #1d1c1b; border: 1px solid #45423f; border-left: 2px solid var(--accent); padding: 8px 10px; border-radius: 4px;
+  opacity: 0; transform: translateY(-3px); transition: opacity .15s, transform .15s; pointer-events: none; z-index: 5;
+}
+.lab.l span.has-info::after { left: auto; right: 0; }
+.lab.live span.has-info:hover::after, .lab.live span.has-info:focus::after { opacity: 1; transform: none; }
