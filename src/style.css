@@ -318,4 +318,5 @@ footer a { color: inherit; }
 .apps-p b, .apps-list b { color: var(--fg); font-weight: 500; }
 .apps-list { margin-top: 10px; padding-left: 1.2em; display: grid; gap: 8px; color: var(--dim); font-size: 15px; }
 .apps h3.lbl { margin-bottom: 4px; }
-@media (max-width: 1000px) { .apps-grid { grid-template-columns: 1fr; } .apps .tbl { overflow-x: auto; } .apps .tbl table { min-width: 560px; } }
+.apps-grid > div { min-width: 0; }
+@media (max-width: 1000px) { .apps-grid { grid-template-columns: minmax(0, 1fr); } .apps .tbl { overflow-x: auto; } .apps .tbl table { min-width: 560px; } }

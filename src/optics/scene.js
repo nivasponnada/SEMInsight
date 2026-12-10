@@ -302,15 +302,15 @@ export const END_STATE = wafer({ wm: 6 });
 
 export const VIEW = {
   why: { p: [0.8, 6.2, 5.8], t: [0.2, 0, 0.3], shift: 0.16 },
-  source: { p: [7.7, 3.8, 5.3], t: [5.3, 2.95, 0], shift: 0.17 },
-  illumination: { p: [3.4, 3.7, 9.6], t: [3.0, 2.7, 0], shift: 0.2 },
+  source: { p: [8.4, 4.1, 6.6], t: [5.1, 2.85, 0], shift: 0.1, shiftY: -0.1 },
+  illumination: { p: [3.6, 3.9, 11.2], t: [3.2, 2.6, 0], shift: 0.12, shiftY: -0.1 },
   objective: { p: [1.9, 1.7, 5.6], t: [0, 0.95, 0], shift: 0.17 },
   aberrations: { p: [0.42, 0.36, 1.15], t: [0, 0.12, 0], shift: 0.14 },
   modes: { p: [1.9, 1.75, 4.9], t: [0, 0.75, 0], shift: 0.15 },
   detection: { p: [0.7, 0.16, 1.45], t: [0, 0.16, 0], shift: 0.15 },
   comparison: { p: [0.2, 3.6, 2.6], t: [0, 0, 0.15], shift: 0.15 },
   noise: { p: [0.8, 6.2, 5.8], t: [0.2, 0, 0.3], shift: 0.16 },
-  careareas: { p: [0.15, 2.9, 2.0], t: [0, 0, 0.1], shift: 0.16 },
+  careareas: { p: [0.25, 4.4, 3.1], t: [0, 0, 0.15], shift: 0.16 },
   throughput: { p: [4.6, 5.0, 8.6], t: [0.4, 0.7, 0], shift: 0.15 },
   answers: { p: [0.8, 6.2, 5.8], t: [0.2, 0, 0.3], shift: 0.16 },
 };
