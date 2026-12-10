@@ -6,6 +6,7 @@
 // Köhler illumination arm along +x at the beamsplitter height (plasma lamp, collector, aperture and
 // field diaphragms, relay lens, polariser, waveplate). The section plane is z = 0 (z > 0 is the cover).
 import { Scene3D, THREE, V3, lerp, TAU } from '../core/scene3d.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const Y = { wafer: 0, front: 0.34, bfp: 1.74, bs: 2.7, ana: 3.35, tube: 3.9, sensor: 5.4 };
 const X = { bulb: 5.65, coll: 4.75, ap: 4.1, field: 3.3, relay: 2.55, pol: 1.9, wp: 1.4 };
@@ -51,44 +52,118 @@ export class OpticsScene extends Scene3D {
     // folded down through a dichroic mirror and focused into a xenon bulb at the lower focus F1 of an
     // ellipsoidal reflector; the reflector images the plasma towards the upper focus F2, and the dichroic
     // turns the broadband light into the illumination arm while transmitting the pump wavelength.
-    const L = this.lsp = { x: X.bulb, f1: Y.bs - 1.35, f2: Y.bs + 0.15, a: 0.95 };
+    const L = this.lsp = { x: X.bulb, f1: Y.bs - 1.35, f2: Y.bs + 0.15, a: 0.95, yp: Y.bs + 0.95 };
     L.c = (L.f2 - L.f1) / 2; L.b = Math.sqrt(L.a * L.a - L.c * L.c); L.yc = L.f1 + L.c; L.top = L.f1 + 0.45;
-    const lampK = new THREE.Group(); lampK.position.set(L.x, 0, 0); this.optics.add(lampK);
-    const lampC = new THREE.Group(); lampC.position.set(L.x, 0, 0); this.opticsCover.add(lampC);
     const rEll = (y) => L.b * Math.sqrt(Math.max(0, 1 - ((y - L.yc) / L.a) ** 2));
-    const inner = []; for (let i = 0; i <= 40; i++) { const y = lerp(L.yc - L.a + 0.08, L.top, i / 40); inner.push([Math.max(0.06, rEll(y)), y]); }
-    const reflP = [...inner, ...inner.slice().reverse().map(([r, y]) => [r + 0.035, y])];
-    this._arc(reflP, M.steel, M.cut, Math.PI / 2, Math.PI, lampK, 72);
-    this._arc(reflP, this._coverMat(M.steel), null, -Math.PI / 2, Math.PI, lampC, 72);
-    // lamp can and the dichroic chamber above it (back wall and plates only, so the light path stays visible)
-    const can = [[0.66, L.f1 - 0.32], [0.72, L.f1 - 0.32], [0.72, L.top + 0.05], [0.66, L.top + 0.05]];
-    this._arc(can, M.body, M.cut, Math.PI / 2, Math.PI, lampK, 72);
-    this._arc(can, this._coverMat(M.body), null, -Math.PI / 2, Math.PI, lampC, 72);
-    this._box(1.5, 1.6, 0.08, M.dark, [L.x + 0.25, Y.bs + 0.45, -0.62], this.optics);
-    this._box(1.5, 0.08, 1.2, M.body, [L.x + 0.25, Y.bs + 1.25, -0.02], this.optics);
-    this._box(0.7, 0.08, 1.2, M.body, [L.x + 0.65, L.top + 0.09, -0.02], this.optics);
-    arm([[0.52, 5.0], [0.6, 5.0], [0.6, L.x - 0.32], [0.52, L.x - 0.32]], M.body, M.cut);
-    // xenon bulb (quartz envelope), electrodes on the axis, plasma at F1
-    this._mesh(new THREE.SphereGeometry(0.16, 40, 28), this._std(0xeeeaff, { transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0 }), [L.x, L.f1, 0], this.optics).scale.set(1, 1.3, 1);
-    this._rod(V3(L.x, L.f1 - 0.03, 0), V3(L.x, L.f1 - 0.75, 0), 0.022, M.steel, this.optics);
-    this._rod(V3(L.x, L.f1 + 0.03, 0), V3(L.x, L.f1 + 0.24, 0), 0.016, M.steel, this.optics);
-    this.bulbMat = this._std(0xffffff, { emissive: new THREE.Color('#e6dcff'), emissiveIntensity: 2.2, roughness: 0.3 });
-    this.bulb = this._mesh(new THREE.SphereGeometry(0.045, 32, 24), this.bulbMat, [L.x, L.f1, 0], this.optics);
-    // dichroic mirror at 45° (reflects broadband towards the arm, transmits the pump) and the pump fold mirror
-    const dich = this._box(0.5, 0.018, 0.56, this._std(0xb9a7ff, { transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.2, emissive: new THREE.Color('#6b4bd6'), emissiveIntensity: 0.25 }), [L.x, Y.bs, 0], this.optics);
-    dich.rotation.z = -Math.PI / 4;
-    const fold = this._box(0.26, 0.022, 0.3, M.steel, [L.x, Y.bs + 0.95, 0], this.optics); fold.rotation.z = Math.PI / 4;
-    this._box(0.7, 0.32, 0.36, M.dark, [L.x + 1.25, Y.bs + 0.95, 0], this.optics); // pump laser head (fibre-coupled, generic)
-    this._rod(V3(L.x + 0.9, Y.bs + 0.95, 0), V3(L.x + 0.82, Y.bs + 0.95, 0), 0.07, M.steel, this.optics);
-    // light paths: pump (pink) and broadband (lilac) envelopes
+    // materials: machined dark housing, lighter section faces, anodised hardware, tungsten, polished reflector, quartz
+    const LB = this._std(0x34312f, { roughness: 0.42, metalness: 0.65 });
+    const LC = this._std(0x6c6660, { roughness: 0.72, metalness: 0.2 });
+    const AN = this._std(0x1c1b1a, { roughness: 0.32, metalness: 0.55 });
+    const TW = this._std(0xa9abb0, { roughness: 0.26, metalness: 1 });
+    this.reflMat = new THREE.MeshPhysicalMaterial({ color: 0xc4c9d1, metalness: 1, roughness: 0.08, clearcoat: 0.6, clearcoatRoughness: 0.05, envMapIntensity: 1.5, emissive: new THREE.Color('#5c4aa0'), emissiveIntensity: 0, side: THREE.DoubleSide });
+    const quartz = new THREE.MeshPhysicalMaterial({ color: 0xeef2ff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.2, clearcoat: 1, clearcoatRoughness: 0.02, ior: 1.46, envMapIntensity: 2, side: THREE.DoubleSide, depthWrite: false });
+    const dichMat = new THREE.MeshPhysicalMaterial({ color: 0xc9bbff, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.36, clearcoat: 1, iridescence: 0.8, iridescenceIOR: 1.6, envMapIntensity: 2, emissive: new THREE.Color('#5b44c8'), emissiveIntensity: 0.2, side: THREE.DoubleSide, depthWrite: false });
+    const mirrorMat = new THREE.MeshPhysicalMaterial({ color: 0xf2f2f4, metalness: 1, roughness: 0.04, envMapIntensity: 2.6 });
+    // sectioned solids of revolution about the lamp axis (vertical) and about horizontal axes (ports)
+    const grp = (x, y, horiz) => { const k = new THREE.Group(), c = new THREE.Group(); k.position.set(x, y, 0); c.position.set(x, y, 0); if (horiz) { k.rotation.z = c.rotation.z = -Math.PI / 2; } this.optics.add(k); this.opticsCover.add(c); return [k, c]; };
+    const [lampK, lampC] = grp(L.x, 0, false);
+    const [portK, portC] = grp(0, L.yp, true);
+    const rev = ([k, c], p, mat, cap = LC, seg = 72) => { this._arc(p, mat, cap, Math.PI / 2, Math.PI, k, seg); this._arc(p, this._coverMat(mat), null, -Math.PI / 2, Math.PI, c, seg); };
+    const lensIn = (gc, at, R, t) => {
+      const e = Math.min(0.03, t * 0.3), h = (t - e) / 2, rc = (R * R + h * h) / (2 * h), N = 28, p = [];
+      for (let i = 0; i <= N; i++) { const r = (R * i) / N; p.push([r, at + e / 2 + h - (rc - Math.sqrt(rc * rc - r * r))]); }
+      for (let i = N; i >= 0; i--) { const r = (R * i) / N; p.push([r, at - e / 2 - h + (rc - Math.sqrt(rc * rc - r * r))]); }
+      rev(gc, p, this.lensMat, this.lensCut);
+    };
+    const ringP = (ri, ro, y0, y1, ch = 0.008) => [[ri, y0], [ro - ch, y0], [ro, y0 + ch], [ro, y1 - ch], [ro - ch, y1], [ri, y1]];
+
+    // lower body: thick machined cup around the reflector, chamfered, with a flange and cooling fins
+    const inner = []; for (let i = 0; i <= 48; i++) { const y = lerp(1.855, 0.82, i / 48); inner.push([Math.max(0.1, rEll(y) + 0.045), y]); }
+    rev([lampK, lampC], [[0.1, 0.7], [0.62, 0.7], [0.7, 0.78], [0.7, 1.7], [0.8, 1.71], [0.81, 1.72], [0.81, 1.845], [0.8, 1.855], ...inner], LB);
+    for (const y of [0.92, 1.08, 1.24, 1.4, 1.56]) rev([lampK, lampC], ringP(0.69, 0.79, y, y + 0.05, 0.012), LB);
+    // polished ellipsoidal reflector (F1 at the plasma, F2 above, folded by the dichroic)
+    const rin = []; for (let i = 0; i <= 64; i++) { const y = lerp(L.yc - L.a + 0.08, L.top, i / 64); rin.push([Math.max(0.06, rEll(y)), y]); }
+    rev([lampK, lampC], [...rin, ...rin.slice().reverse().map(([r, y]) => [r + 0.03, y])], this.reflMat, LC, 96);
+    // electrode stem with ceramic insulator and a mounting plate under the lamp
+    rev([lampK, lampC], [[0.0, 0.3], [0.08, 0.3], [0.08, 0.36], [0.12, 0.38], [0.12, 0.64], [0.1, 0.7], [0.0, 0.7]], this.M.ceramic, this.M.ceramic);
+    const plate = new THREE.Mesh(new RoundedBoxGeometry(1.9, 0.1, 1.5, 4, 0.03), AN); plate.position.set(L.x + 0.05, 0.645, -0.05); this.optics.add(plate);
+
+    // dichroic / fold chamber: box walls, back wall and a floor plate with the reflector opening (section faces lighter)
+    const box = (x0, x1, y0, y1, z0, z1, cut) => {
+      const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+      const k = new THREE.Mesh(geo, cut ? [LB, LB, LB, LB, LC, LB] : LB); k.position.set(L.x + (x0 + x1) / 2, (y0 + y1) / 2, -(z0 + z1) / 2); this.optics.add(k);
+      const c = new THREE.Mesh(geo, this._coverMat(LB)); c.position.set(L.x + (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2 + 0.002); this.opticsCover.add(c);
+    };
+    box(-0.62, -0.5, 1.98, 2.34, 0, 0.5, true); box(-0.62, -0.5, 3.06, 3.83, 0, 0.5, true); box(-0.62, -0.5, 2.34, 3.06, 0.38, 0.5, true); // left wall, output port
+    box(0.7, 0.82, 1.98, 3.43, 0, 0.5, true); box(0.7, 0.82, 3.43, 3.83, 0.24, 0.5, true); // right wall, laser port
+    box(-0.62, 0.82, 3.83, 3.95, 0, 0.5, true); // top
+    box(-0.62, 0.82, 1.86, 3.95, 0.5, 0.62, false); // back (front in the cover half)
+    const floor = (sgn) => {
+      const s = new THREE.Shape(); s.moveTo(-0.62, -0.5 * sgn); s.lineTo(0.82, -0.5 * sgn); s.lineTo(0.82, 0); s.lineTo(0.6, 0); s.absarc(0, 0, 0.6, 0, -Math.PI * sgn, sgn > 0); s.lineTo(-0.62, 0); s.closePath();
+      const g = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 48 });
+      const m = new THREE.Mesh(g, sgn > 0 ? [LB, LC] : this._coverMat(LB)); m.rotation.x = Math.PI / 2; m.position.set(L.x, 1.98, sgn > 0 ? 0 : 0.002); (sgn > 0 ? this.optics : this.opticsCover).add(m);
+    };
+    floor(1); floor(-1);
+    rev([lampK, lampC], [[0, 1.9], [0.598, 1.9], [0.598, 1.935], [0, 1.935]], this.lensMat, this.lensCut, 96); // sealing window
+    // screw heads on the flange and the chamber top
+    const head = new THREE.CylinderGeometry(0.032, 0.032, 0.026, 24);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU + 0.26, z = 0.76 * Math.sin(a); const m = new THREE.Mesh(head, z < 0 ? AN : this._coverMat(AN)); m.position.set(L.x + 0.76 * Math.cos(a), 1.72 - 0.013, z); (z < 0 ? this.optics : this.opticsCover).add(m); }
+    for (const [x, z] of [[-0.5, -0.4], [0.7, -0.4], [-0.5, 0.4], [0.7, 0.4], [0.1, -0.4], [0.1, 0.4]]) { const m = new THREE.Mesh(head, z < 0 ? AN : this._coverMat(AN)); m.position.set(L.x + x, 3.963, z); (z < 0 ? this.optics : this.opticsCover).add(m); }
+
+    // quartz bulb with necks, tapered tungsten electrodes on the axis (small gap at F1), plasma core
+    const bulbP = []; const env = (y) => { const d = y - L.f1; return Math.abs(d) < 0.21 ? Math.max(0.05, 0.17 * Math.sqrt(Math.max(0, 1 - (d / 0.22) ** 2))) : 0.05; };
+    for (let i = 0; i <= 80; i++) { const y = lerp(L.f1 - 0.6, L.f1 + 0.42, i / 80); bulbP.push([env(y), y]); }
+    const bulb = this._mesh(new THREE.LatheGeometry([...bulbP.map(([r, y]) => new THREE.Vector2(r, y)), ...bulbP.slice().reverse().map(([r, y]) => new THREE.Vector2(Math.max(0.035, r - 0.012), y))], 96), quartz, [L.x, 0, 0], this.optics);
+    bulb.renderOrder = 6;
+    const elec = (pts) => this._mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 64), TW, [L.x, 0, 0], this.optics);
+    elec([[0, L.f1 - 0.028], [0.006, L.f1 - 0.03], [0.034, L.f1 - 0.16], [0.03, L.f1 - 0.2], [0.03, L.f1 - 0.75], [0, L.f1 - 0.75]]);
+    elec([[0, L.f1 + 0.024], [0.004, L.f1 + 0.026], [0.012, L.f1 + 0.1], [0.012, L.f1 + 0.3], [0, L.f1 + 0.3]]);
+    this.bulbMat = this._std(0xffffff, { emissive: new THREE.Color('#efe6ff'), emissiveIntensity: 2.2, roughness: 0.3 });
+    this.bulb = this._mesh(new THREE.SphereGeometry(0.03, 32, 24), this.bulbMat, [L.x, L.f1, 0], this.optics);
+    // soft additive halos around the plasma and the pump focus (no post-processing: the canvas is transparent)
+    const hc = this._canvasTex(128, 128), hg = hc.canvas.getContext('2d'), rg = hg.createRadialGradient(64, 64, 0, 64, 64, 64);
+    rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.18, 'rgba(255,255,255,0.75)'); rg.addColorStop(0.5, 'rgba(255,255,255,0.18)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    hg.fillStyle = rg; hg.fillRect(0, 0, 128, 128); hc.tex.needsUpdate = true;
+    const halo = (color, size, op, pos) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: hc.tex, color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); sp.scale.setScalar(size); sp.position.set(...pos); sp.renderOrder = 9; this.optics.add(sp); return { sp, size, op }; };
+    this.halos = [halo('#ffffff', 0.14, 0.95, [L.x, L.f1, 0]), halo('#c8b6ff', 0.36, 0.42, [L.x, L.f1, 0]), halo('#8fb0ff', 0.8, 0.12, [L.x, L.f1 + 0.05, 0]), halo('#ff7ab8', 0.2, 0.32, [L.x, L.f1 + 0.02, 0])];
+
+    // dichroic plate in a frame (reflects broadband to −x, transmits the pump) and the fold mirror in a kinematic mount
+    const dg = new THREE.Group(); dg.position.set(L.x, Y.bs, 0); dg.rotation.z = -Math.PI / 4; this.optics.add(dg);
+    const dp = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.016, 0.62), dichMat); dp.renderOrder = 6; dg.add(dp);
+    for (const [w, d, x, z] of [[0.84, 0.05, 0, 0.335], [0.84, 0.05, 0, -0.335], [0.05, 0.62, 0.395, 0], [0.05, 0.62, -0.395, 0]]) { const b = new THREE.Mesh(new RoundedBoxGeometry(w, 0.06, d, 2, 0.012), AN); b.position.set(x, 0, z); dg.add(b); }
+    const fg = new THREE.Group(); fg.position.set(L.x, L.yp, 0); fg.rotation.z = Math.PI / 4; this.optics.add(fg);
+    const mir = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 72), mirrorMat); fg.add(mir);
+    const p1 = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.04, 0.38, 3, 0.012), AN); p1.position.y = 0.05; fg.add(p1);
+    const p2 = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.04, 0.38, 3, 0.012), LB); p2.position.y = 0.12; fg.add(p2);
+    for (const [x, z] of [[0.15, 0.15], [-0.15, 0.15], [0.15, -0.15]]) { const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 20), this.M.steel); sc.position.set(x, 0.1, z); fg.add(sc); const kn = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 24), AN); kn.position.set(x, 0.19, z); fg.add(kn); }
+    this._rod(V3(L.x - 0.09, L.yp + 0.09, -0.12), V3(L.x - 0.09, L.yp + 0.09, -0.5), 0.03, this.M.steel, this.optics);
+
+    // laser input port (horizontal, +x): fibre connector and ferrule, focusing lens in a cell, boss through the wall
+    rev([portK, portC], ringP(0.17, 0.235, L.x + 0.64, L.x + 0.93), LB);
+    rev([portK, portC], ringP(0.155, 0.175, L.x + 0.74, L.x + 0.82), AN);
+    lensIn([portK, portC], L.x + 0.78, 0.15, 0.06);
+    rev([portK, portC], [[0, L.x + 0.98], [0.1, L.x + 0.98], [0.11, L.x + 0.99], [0.11, L.x + 1.27], [0.07, L.x + 1.31], [0.065, L.x + 1.5], [0, L.x + 1.5]], AN);
+    for (let i = 0; i < 6; i++) rev([portK, portC], ringP(0.11, 0.122, L.x + 1.02 + i * 0.04, L.x + 1.04 + i * 0.04, 0.004), this.M.steel);
+    rev([portK, portC], [[0, L.x + 0.95], [0.028, L.x + 0.95], [0.028, L.x + 0.985], [0, L.x + 0.985]], this.M.ceramic, this.M.ceramic);
+    this._rod(V3(L.x + 1.5, L.yp, 0), V3(L.x + 2.15, L.yp, 0), 0.032, AN, this.optics);
+
+    // output: collimating lens in a threaded cell with a retaining ring, coupling into the illumination arm
+    arm(ringP(0.28, 0.36, 4.99, 5.22), LB, LC);
+    for (let i = 0; i < 6; i++) arm(ringP(0.36, 0.374, 5.0 + i * 0.035, 5.012 + i * 0.035, 0.003), this.M.steel, LC);
+    arm(ringP(0.2, 0.33, 4.96, 4.995), AN, LC);
+    lens(5.12, 0.27, 0.11, true);
+    arm(ringP(0.53, 0.72, 4.9, 4.97), LB, LC);
+
+    // light paths: layered additive envelopes for a soft volumetric glow (pump pink, broadband lilac-white)
     const PUMP = '#ff5fa2', bbR = (y) => rEll(L.top) * (L.f2 - y) / (L.f2 - L.top);
-    this.lampBeams = [
-      this._cone(V3(L.x + 0.82, Y.bs + 0.95, 0), V3(L.x, Y.bs + 0.95, 0), 0.05, 0.05, PUMP),
-      this._cone(V3(L.x, Y.bs + 0.95, 0), V3(L.x, L.f1, 0), 0.05, 0.004, PUMP),
-      this._cone(V3(L.x, L.f1 - 0.12, 0), V3(L.x, L.top, 0), rEll(L.f1 - 0.12) * 0.92, rEll(L.top), ILL),
-      this._cone(V3(L.x, L.top, 0), V3(L.x, Y.bs, 0), rEll(L.top), bbR(Y.bs), ILL),
-      this._cone(V3(L.x, Y.bs, 0), V3(L.x - (L.f2 - Y.bs), Y.bs, 0), bbR(Y.bs), 0.012, ILL),
-    ];
+    this.lampBeams = [];
+    const glow = (a, b, ra, rb, color, w) => { for (const [s, o] of [[1, 0.22], [0.66, 0.4], [0.36, 0.75]]) { const m = this._cone(a, b, ra * s, rb * s, color); m.renderOrder = 7; this.lampBeams.push({ m, op: o * w }); } };
+    glow(V3(L.x + 0.95, L.yp, 0), V3(L.x + 0.78, L.yp, 0), 0.004, 0.15, PUMP, 0.8);
+    glow(V3(L.x + 0.78, L.yp, 0), V3(L.x, L.yp, 0), 0.15, 0.112, PUMP, 0.6);
+    glow(V3(L.x, L.yp, 0), V3(L.x, L.f1, 0), 0.112, 0.004, PUMP, 0.55);
+    glow(V3(L.x, L.f1 - 0.12, 0), V3(L.x, L.top, 0), rEll(L.f1 - 0.12) * 0.94, rEll(L.top), ILL, 0.2);
+    glow(V3(L.x, L.top, 0), V3(L.x, Y.bs, 0), rEll(L.top), bbR(Y.bs), ILL, 0.24);
+    glow(V3(L.x, Y.bs, 0), V3(L.x - (L.f2 - Y.bs), Y.bs, 0), bbR(Y.bs), 0.012, ILL, 0.5);
     this.lampLight = new THREE.PointLight(0xd8ccff, 1.4, 3); this.lampLight.position.set(X.bulb, this.lsp.f1, 0.35); this.optics.add(this.lampLight);
     // spectrum ribbon (illustrative: DUV to visible)
     const sp = this._canvasTex(256, 16), g = sp.canvas.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0);
@@ -289,8 +364,11 @@ export class OpticsScene extends Scene3D {
     // lamp
     const lamp = P.lamp || 0;
     this.bulbMat.emissiveIntensity = 0.3 + 2.2 * lamp * (1 + 0.04 * Math.sin(t * 13));
-    this.lampLight.intensity = 1.4 * lamp;
-    this.lampBeams.forEach((m, i) => { m.material.opacity = (i < 2 ? 0.55 : 0.2) * lamp; m.visible = lamp > 0.05; });
+    this.lampLight.intensity = 0.8 * lamp;
+    const flick = 1 + 0.05 * Math.sin(t * 11) + 0.03 * Math.sin(t * 23.7);
+    this.lampBeams.forEach(({ m, op }, i) => { m.material.opacity = op * lamp * (1 + 0.04 * Math.sin(t * 7 + i)) * flick; m.visible = lamp > 0.05; });
+    this.halos.forEach(({ sp, size, op }, i) => { sp.material.opacity = op * lamp * flick; sp.scale.setScalar(size * (1 + 0.05 * Math.sin(t * (9 + i * 3)))); sp.visible = lamp > 0.05; });
+    this.reflMat.emissiveIntensity = 0.12 * lamp;
     this.specMat.opacity = P.spec || 0;
     // Köhler diaphragms glow when highlighted
     this.irisMat.emissiveIntensity = 0.9 * (P.kohler || 0);
@@ -377,10 +455,11 @@ const wmx = (dieI) => dieI * (DIE.w / 300) * 4.6, wmz = (dieJ) => dieJ * (DIE.h 
 export const LABELS = {
   why: [['DIE', [wmx(1), 0.02, wmz(1)], null, 'One copy of the chip; a 300 mm wafer carries hundreds.'], ['KILLER DEFECT', [EX.killer[0], 0.02, EX.killer[1]], null, 'A defect that makes this die fail; yield follows Y = exp(−D₀A).'], ['NOTCH', [0, 0.02, 2.3], 'd', 'Marks the crystal orientation so every tool aligns the wafer the same way.']],
   source: [
-    ['PUMP LASER', [X.bulb + 1.2, Y.bs + 1.12, 0], null, 'A continuous laser is focused into the bulb and keeps a small xenon plasma hot; its own wavelength is not used for imaging.'],
+    ['PUMP LASER · FIBRE INPUT', [X.bulb + 1.25, Y.bs + 1.07, 0], null, 'A continuous laser is focused into the bulb and keeps a small xenon plasma hot; its own wavelength is not used for imaging.'],
     ['DICHROIC MIRROR', [X.bulb + 0.12, Y.bs - 0.05, 0.1], 'd', 'Reflects the broadband plasma light into the illumination optics and transmits the pump wavelength.'],
     ['XENON PLASMA AT F1', [X.bulb, Y.bs - 1.35, 0], 'd', 'The laser-sustained plasma radiates continuously from the deep UV to the visible (illustrative).'],
-    ['ELLIPSOIDAL REFLECTOR', [X.bulb + 0.55, Y.bs - 0.95, 0], null, 'Collects light from the plasma at one focus and converges it to the second focus, here folded by the dichroic.'],
+    ['ELLIPSOIDAL REFLECTOR', [X.bulb - 0.52, Y.bs - 1.0, 0], 'd', 'Collects light from the plasma at one focus and converges it to the second focus, here folded by the dichroic.'],
+    ['OUTPUT LENS', [5.12, Y.bs + 0.3, 0], null, 'Passes the broadband light from the second focus into the Köhler illumination optics.'],
   ],
   illumination: [['COLLECTOR LENS', [X.coll, Y.bs + 0.42, 0]], ['APERTURE DIAPHRAGM', [X.ap, Y.bs - 0.5, 0], 'd'], ['FIELD DIAPHRAGM', [X.field, Y.bs + 0.5, 0]], ['RELAY LENS', [X.relay, Y.bs - 0.4, 0], 'd']],
   objective: [['OBJECTIVE', [0.62, 1.3, 0]], ['BACK FOCAL PLANE', [0.5, Y.bfp, 0]], ['NA CONE', [0.25, 0.5, 0], 'd'], ['WAFER', [0.9, 0.01, 0.4], 'd']],
