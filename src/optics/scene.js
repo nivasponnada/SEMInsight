@@ -77,16 +77,40 @@ export class OpticsScene extends Scene3D {
     };
     const ringP = (ri, ro, y0, y1, ch = 0.008) => [[ri, y0], [ro - ch, y0], [ro, y0 + ch], [ro, y1 - ch], [ro - ch, y1], [ri, y1]];
 
-    // lower body: thick machined cup around the reflector, chamfered, with a flange and cooling fins
-    const inner = []; for (let i = 0; i <= 48; i++) { const y = lerp(1.855, 0.82, i / 48); inner.push([Math.max(0.1, rEll(y) + 0.045), y]); }
-    rev([lampK, lampC], [[0.1, 0.7], [0.62, 0.7], [0.7, 0.78], [0.7, 1.7], [0.8, 1.71], [0.81, 1.72], [0.81, 1.845], [0.8, 1.855], ...inner], LB);
-    for (const y of [0.92, 1.08, 1.24, 1.4, 1.56]) rev([lampK, lampC], ringP(0.69, 0.79, y, y + 0.05, 0.012), LB);
+    // lower body: thick machined cup around the reflector, chamfered, with a flange and a water-cooling jacket
+    // The body is built from four solids of revolution around an annular coolant channel (r 0.58–0.66,
+    // y 1.0–1.55) so the channel shows as a cavity in the section, with lighter cut faces around it.
+    const rIn = (y) => Math.max(0.1, rEll(y) + 0.045), CH = { r0: 0.58, r1: 0.66, y0: 1.0, y1: 1.55 };
+    const innerBetween = (ya, yb) => { const o = []; for (let i = 0; i <= 32; i++) { const y = lerp(ya, yb, i / 32); o.push([rIn(y), y]); } return o; };
+    rev([lampK, lampC], [[0.1, 0.7], [0.62, 0.7], [0.7, 0.78], [0.7, CH.y0], [0.1, CH.y0]], LB);
+    rev([lampK, lampC], [[rIn(CH.y0), CH.y0], [CH.r0, CH.y0], [CH.r0, CH.y1], ...innerBetween(CH.y1, CH.y0)], LB);
+    rev([lampK, lampC], [[CH.r1, CH.y0], [0.7, CH.y0], [0.7, CH.y1], [CH.r1, CH.y1]], LB);
+    rev([lampK, lampC], [[rIn(CH.y1), CH.y1], [0.7, CH.y1], [0.7, 1.7], [0.8, 1.71], [0.81, 1.72], [0.81, 1.845], [0.8, 1.855], ...innerBetween(1.855, CH.y1)], LB);
+    // coolant: a translucent water fill in the channel (back half only, so the cut shows it) and animated flow
+    const water = this._std(0x3f8fd0, { transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0, depthWrite: false, emissive: new THREE.Color('#1d4f80'), emissiveIntensity: 0.3 });
+    const wf = this._arc([[CH.r0 + 0.004, CH.y0 + 0.004], [CH.r1 - 0.004, CH.y0 + 0.004], [CH.r1 - 0.004, CH.y1 - 0.004], [CH.r0 + 0.004, CH.y1 - 0.004]], water, water, Math.PI / 2, Math.PI, lampK, 72);
+    wf.children.forEach((m) => { m.renderOrder = 6; });
+    this.coolant = this._points(70, '#7fd4ff', 0.03);
+    this.coolant.st.forEach((p, i) => { p.a = Math.PI + (i / 70) * Math.PI; p.y = lerp(CH.y0 + 0.06, CH.y1 - 0.06, (i * 0.618) % 1); p.r = lerp(CH.r0 + 0.015, CH.r1 - 0.015, (i * 0.381) % 1); });
+    this.coolCH = { ...CH, x: L.x };
+    // inlet (cool, blue hose) and outlet (warm hose) fittings on the far side, so they stay out of the cutaway
+    const fit = (phi, y, hoseCol) => {
+      const d = V3(Math.cos(phi), 0, Math.sin(phi)), at = (r, dy = 0) => V3(L.x + d.x * r, y + dy, d.z * r);
+      this._rod(at(0.68), at(0.84), 0.04, this.M.steel, this.optics);
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.06, 6), AN); nut.position.copy(at(0.8)); nut.quaternion.setFromUnitVectors(V3(0, 1, 0), d); this.optics.add(nut);
+      this._rod(at(0.84), at(1.12, -0.12), 0.048, this._std(hoseCol, { roughness: 0.55, metalness: 0.05 }), this.optics);
+    };
+    fit(-Math.PI / 2 - 0.5, 1.12, 0x2f7de0);
+    fit(-Math.PI / 2 + 0.5, 1.43, 0xd8643a);
     // polished ellipsoidal reflector (F1 at the plasma, F2 above, folded by the dichroic)
     const rin = []; for (let i = 0; i <= 64; i++) { const y = lerp(L.yc - L.a + 0.08, L.top, i / 64); rin.push([Math.max(0.06, rEll(y)), y]); }
     rev([lampK, lampC], [...rin, ...rin.slice().reverse().map(([r, y]) => [r + 0.03, y])], this.reflMat, LC, 96);
     // electrode stem with ceramic insulator and a mounting plate under the lamp
-    rev([lampK, lampC], [[0.0, 0.3], [0.08, 0.3], [0.08, 0.36], [0.12, 0.38], [0.12, 0.64], [0.1, 0.7], [0.0, 0.7]], this.M.ceramic, this.M.ceramic);
-    const plate = new THREE.Mesh(new RoundedBoxGeometry(1.9, 0.1, 1.5, 4, 0.03), AN); plate.position.set(L.x + 0.05, 0.645, -0.05); this.optics.add(plate);
+    rev([lampK, lampC], [[0.0, 0.7], [0.094, 0.7], [0.094, 0.82], [0.0, 0.82]], this.M.ceramic, this.M.ceramic); // insulator seated in the body
+    // mounting plate, sectioned like the rest: back half stays, front half travels with the cover
+    const plateG = new RoundedBoxGeometry(1.9, 0.1, 0.78, 4, 0.03);
+    const plK = new THREE.Mesh(plateG, AN); plK.position.set(L.x + 0.05, 0.645, -0.39); this.optics.add(plK);
+    const plC = new THREE.Mesh(plateG, this._coverMat(AN)); plC.position.set(L.x + 0.05, 0.645, 0.392); this.opticsCover.add(plC);
 
     // dichroic / fold chamber: box walls, back wall and a floor plate with the reflector opening (section faces lighter)
     const box = (x0, x1, y0, y1, z0, z1, cut) => {
@@ -116,7 +140,7 @@ export class OpticsScene extends Scene3D {
     const bulb = this._mesh(new THREE.LatheGeometry([...bulbP.map(([r, y]) => new THREE.Vector2(r, y)), ...bulbP.slice().reverse().map(([r, y]) => new THREE.Vector2(Math.max(0.035, r - 0.012), y))], 96), quartz, [L.x, 0, 0], this.optics);
     bulb.renderOrder = 6;
     const elec = (pts) => this._mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 64), TW, [L.x, 0, 0], this.optics);
-    elec([[0, L.f1 - 0.028], [0.006, L.f1 - 0.03], [0.034, L.f1 - 0.16], [0.03, L.f1 - 0.2], [0.03, L.f1 - 0.75], [0, L.f1 - 0.75]]);
+    elec([[0, L.f1 - 0.028], [0.006, L.f1 - 0.03], [0.034, L.f1 - 0.16], [0.03, L.f1 - 0.2], [0.03, L.f1 - 0.6], [0, L.f1 - 0.6]]);
     elec([[0, L.f1 + 0.024], [0.004, L.f1 + 0.026], [0.012, L.f1 + 0.1], [0.012, L.f1 + 0.3], [0, L.f1 + 0.3]]);
     this.bulbMat = this._std(0xffffff, { emissive: new THREE.Color('#efe6ff'), emissiveIntensity: 2.2, roughness: 0.3 });
     this.bulb = this._mesh(new THREE.SphereGeometry(0.03, 32, 24), this.bulbMat, [L.x, L.f1, 0], this.optics);
@@ -125,7 +149,7 @@ export class OpticsScene extends Scene3D {
     rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.18, 'rgba(255,255,255,0.75)'); rg.addColorStop(0.5, 'rgba(255,255,255,0.18)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
     hg.fillStyle = rg; hg.fillRect(0, 0, 128, 128); hc.tex.needsUpdate = true;
     const halo = (color, size, op, pos) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: hc.tex, color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); sp.scale.setScalar(size); sp.position.set(...pos); sp.renderOrder = 9; this.optics.add(sp); return { sp, size, op }; };
-    this.halos = [halo('#ffffff', 0.14, 0.95, [L.x, L.f1, 0]), halo('#c8b6ff', 0.36, 0.42, [L.x, L.f1, 0]), halo('#8fb0ff', 0.8, 0.12, [L.x, L.f1 + 0.05, 0]), halo('#ff7ab8', 0.2, 0.32, [L.x, L.f1 + 0.02, 0])];
+    this.halos = [halo('#ffffff', 0.12, 0.85, [L.x, L.f1, 0]), halo('#c8b6ff', 0.3, 0.32, [L.x, L.f1, 0]), halo('#8fb0ff', 0.62, 0.08, [L.x, L.f1 + 0.05, 0]), halo('#ff7ab8', 0.17, 0.24, [L.x, L.f1 + 0.02, 0])];
 
     // dichroic plate in a frame (reflects broadband to −x, transmits the pump) and the fold mirror in a kinematic mount
     const dg = new THREE.Group(); dg.position.set(L.x, Y.bs, 0); dg.rotation.z = -Math.PI / 4; this.optics.add(dg);
@@ -363,12 +387,15 @@ export class OpticsScene extends Scene3D {
     this.opticsCover.position.set(0, LIFT.y * lf, LIFT.z * lf);
     // lamp
     const lamp = P.lamp || 0;
-    this.bulbMat.emissiveIntensity = 0.3 + 2.2 * lamp * (1 + 0.04 * Math.sin(t * 13));
+    this.bulbMat.emissiveIntensity = 0.3 + 1.6 * lamp * (1 + 0.04 * Math.sin(t * 13));
     this.lampLight.intensity = 0.8 * lamp;
     const flick = 1 + 0.05 * Math.sin(t * 11) + 0.03 * Math.sin(t * 23.7);
     this.lampBeams.forEach(({ m, op }, i) => { m.material.opacity = op * lamp * (1 + 0.04 * Math.sin(t * 7 + i)) * flick; m.visible = lamp > 0.05; });
     this.halos.forEach(({ sp, size, op }, i) => { sp.material.opacity = op * lamp * flick; sp.scale.setScalar(size * (1 + 0.05 * Math.sin(t * (9 + i * 3)))); sp.visible = lamp > 0.05; });
-    this.reflMat.emissiveIntensity = 0.12 * lamp;
+    this.reflMat.emissiveIntensity = 0.1 * lamp;
+    // coolant circulating round the jacket (back half; the front half is hidden by the cover when closed)
+    { const c = this.coolant, k = this.coolCH; c.obj.visible = lamp > 0.05;
+      if (c.obj.visible) { for (let i = 0; i < c.n; i++) { const p = c.st[i], o = i * 3; p.a += dt * 0.9; if (p.a > TAU) p.a -= Math.PI; c.pos[o] = k.x + p.r * Math.cos(p.a); c.pos[o + 1] = p.y; c.pos[o + 2] = p.r * Math.sin(p.a); } c.geo.attributes.position.needsUpdate = true; } }
     this.specMat.opacity = P.spec || 0;
     // Köhler diaphragms glow when highlighted
     this.irisMat.emissiveIntensity = 0.9 * (P.kohler || 0);
@@ -458,7 +485,8 @@ export const LABELS = {
     ['PUMP LASER · FIBRE INPUT', [X.bulb + 1.25, Y.bs + 1.07, 0], null, 'A continuous laser is focused into the bulb and keeps a small xenon plasma hot; its own wavelength is not used for imaging.'],
     ['DICHROIC MIRROR', [X.bulb + 0.12, Y.bs - 0.05, 0.1], 'd', 'Reflects the broadband plasma light into the illumination optics and transmits the pump wavelength.'],
     ['XENON PLASMA AT F1', [X.bulb, Y.bs - 1.35, 0], 'd', 'The laser-sustained plasma radiates continuously from the deep UV to the visible (illustrative).'],
-    ['ELLIPSOIDAL REFLECTOR', [X.bulb - 0.52, Y.bs - 1.0, 0], 'd', 'Collects light from the plasma at one focus and converges it to the second focus, here folded by the dichroic.'],
+    ['ELLIPSOIDAL REFLECTOR', [X.bulb - 0.52, Y.bs - 1.0, 0], null, 'Collects light from the plasma at one focus and converges it to the second focus, here folded by the dichroic.'],
+    ['COOLING JACKET', [X.bulb - 0.62, 1.04, 0], 'd', 'Cooling (illustrative): most of the pump-laser power ends up as heat; a coolant jacket carries it away. Not modelled on any specific lamp.'],
     ['OUTPUT LENS', [5.12, Y.bs + 0.3, 0], null, 'Passes the broadband light from the second focus into the Köhler illumination optics.'],
   ],
   illumination: [['COLLECTOR LENS', [X.coll, Y.bs + 0.42, 0]], ['APERTURE DIAPHRAGM', [X.ap, Y.bs - 0.5, 0], 'd'], ['FIELD DIAPHRAGM', [X.field, Y.bs + 0.5, 0]], ['RELAY LENS', [X.relay, Y.bs - 0.4, 0], 'd']],
