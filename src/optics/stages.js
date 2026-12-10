@@ -58,35 +58,44 @@ function gratingRs(lam) {
 // ---------------------------------------------------------------- custom plots
 function drawSource(canvas) {
   const { ctx, w, h } = prepCanvas(canvas); const c = css(canvas);
-  const m = { l: 10, r: 10, t: 10, b: 22 }, X = (l) => m.l + ((l - 120) / (720 - 120)) * (w - m.l - m.r), H = h - m.b;
-  // absorbing regions (cautious, approximate edges, spec §3)
-  const zones = [[120, 130, 'CaF₂'], [120, 170, 'fused silica'], [120, 200, 'O₂ in air']];
-  zones.forEach(([a, b, name], i) => { ctx.fillStyle = c.line; ctx.globalAlpha = 0.25 + i * 0.12; ctx.fillRect(X(a), m.t, X(b) - X(a), H - m.t); });
-  ctx.globalAlpha = 1; ctx.font = FONT; ctx.fillStyle = c.dim; ctx.textAlign = 'left';
-  zones.forEach(([, b, name], i) => ctx.fillText(`${name} absorbs <~${b}`, X(b) + 3, m.t + 11 + i * 12));
-  // illustrative broadband continuum (flat, D7) and laser lines
-  ctx.fillStyle = c.acc; ctx.globalAlpha = 0.25; ctx.fillRect(X(200), H - (H - m.t) * 0.35, X(700) - X(200), (H - m.t) * 0.35); ctx.globalAlpha = 1;
-  ctx.fillStyle = c.dim; ctx.fillText('broadband (illustrative, flat)', X(390), H - (H - m.t) * 0.35 - 4);
-  ctx.strokeStyle = c.fg; ctx.lineWidth = 2;
-  for (const l of [193, 266, 355, 532]) { ctx.beginPath(); ctx.moveTo(X(l), H); ctx.lineTo(X(l), m.t + 46); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(String(l), X(l), m.t + 42); }
-  ctx.textAlign = 'center'; ctx.fillStyle = c.dim; ctx.fillText('wavelength [nm] · laser lines are generic', w / 2, h - 5);
+  const m = { l: 8, r: 8, t: 40, b: 30 }, X = (l) => m.l + ((l - 120) / (720 - 120)) * (w - m.l - m.r), H = h - m.b;
+  ctx.font = FONT; ctx.textBaseline = 'alphabetic';
+  // absorbing regions (cautious, approximate edges, spec §3), explained in a legend above the plot
+  const zones = [[130, 'CaF₂ opaque below ~130 nm'], [170, 'fused silica opaque below ~160–180 nm'], [200, 'O₂ in air absorbs below ~200 nm']];
+  zones.forEach(([b], i) => { ctx.fillStyle = c.line; ctx.globalAlpha = 0.3 + i * 0.15; ctx.fillRect(X(120), m.t, X(b) - X(120), H - m.t); });
+  ctx.globalAlpha = 1; ctx.textAlign = 'left';
+  zones.forEach(([, name], i) => { ctx.fillStyle = c.line; ctx.globalAlpha = 0.45 + i * 0.2; ctx.fillRect(m.l, 4 + i * 12, 9, 8); ctx.globalAlpha = 1; ctx.fillStyle = c.dim; ctx.fillText(name, m.l + 14, 11 + i * 12); });
+  // illustrative broadband continuum (flat, D7)
+  const bt = H - (H - m.t) * 0.42;
+  ctx.fillStyle = c.acc; ctx.globalAlpha = 0.28; ctx.fillRect(X(200), bt, X(700) - X(200), H - bt); ctx.globalAlpha = 1;
+  // generic laser lines, labelled at their tops
+  ctx.strokeStyle = c.fg; ctx.lineWidth = 1.6; ctx.textAlign = 'center';
+  for (const l of [193, 266, 355, 532]) { ctx.beginPath(); ctx.moveTo(X(l), H); ctx.lineTo(X(l), m.t + 14); ctx.stroke(); ctx.fillStyle = c.fg; ctx.fillText(String(l), X(l), m.t + 10); }
+  const bl = 'broadband (illustrative, flat)', bw = ctx.measureText(bl).width;
+  ctx.fillStyle = 'rgba(29,28,27,0.88)'; ctx.fillRect(X(470) - bw / 2 - 4, H - 17, bw + 8, 14);
+  ctx.fillStyle = c.fg; ctx.fillText(bl, X(470), H - 6);
+  // wavelength axis
+  ctx.strokeStyle = c.dim; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m.l, H + 0.5); ctx.lineTo(w - m.r, H + 0.5); ctx.stroke();
+  ctx.fillStyle = c.dim;
+  for (const l of [200, 300, 400, 500, 600, 700]) { ctx.beginPath(); ctx.moveTo(X(l), H); ctx.lineTo(X(l), H + 4); ctx.stroke(); ctx.fillText(String(l), X(l), H + 14); }
+  ctx.fillText('wavelength [nm] · laser lines are generic', w / 2, h - 3);
 }
 function drawKohler(canvas, f) {
   const { ctx, w, h } = prepCanvas(canvas); const c = css(canvas);
-  const y = h * 0.45, xs = [0.06, 0.22, 0.38, 0.56, 0.74, 0.92].map((v) => v * w);
+  const y = h * 0.42, xs = [0.07, 0.23, 0.39, 0.56, 0.74, 0.92].map((v) => v * w);
   const names = ['source', 'collector', 'aperture stop', 'field stop', 'objective BFP', 'wafer'];
   const kind = ['A', '', 'A', 'F', 'A', 'F'];
   ctx.strokeStyle = c.line; ctx.beginPath(); ctx.moveTo(xs[0], y); ctx.lineTo(xs[5], y); ctx.stroke();
   const sig = lerp(0.2, 0.9, g(f));
   ctx.font = FONT; ctx.textAlign = 'center';
   xs.forEach((x, i) => {
-    const hh = kind[i] === 'A' && i === 2 ? 34 * sig : 34;
+    const hh = kind[i] === 'A' && i === 2 ? 28 * sig : 28;
     ctx.strokeStyle = kind[i] === 'A' ? c.acc : kind[i] === 'F' ? c.fg : c.dim; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x, y - hh); ctx.lineTo(x, y + hh); ctx.stroke();
-    ctx.fillStyle = c.dim; ctx.fillText(names[i], x, i % 2 ? y + 52 : y - 42);
+    ctx.fillStyle = c.dim; ctx.fillText(names[i], x, i % 2 ? y + hh + 13 : y - 34 - 6);
   });
-  ctx.fillStyle = c.acc; ctx.textAlign = 'left'; ctx.fillText('— aperture (pupil) planes', 6, h - 18);
-  ctx.fillStyle = c.fg; ctx.fillText('— field (image) planes', 6, h - 5);
+  ctx.textAlign = 'left'; ctx.fillStyle = c.acc; ctx.fillText('— aperture (pupil) planes', 6, h - 3);
+  ctx.fillStyle = c.fg; ctx.textAlign = 'right'; ctx.fillText('field (image) planes —', w - 6, h - 3);
 }
 function drawModes(canvas, f) {
   const { ctx, w, h } = prepCanvas(canvas); const c = css(canvas);
