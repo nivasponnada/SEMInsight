@@ -90,7 +90,7 @@ export function boot(cfg) {
         <p class="logo"><b>${me.brand[0]}</b>${me.brand[1]}</p>
         <p>${cfg.footNote}</p>
         ${cfg.standalone ? '' : '<p>Part of <a href="index.html">Characterisation techniques</a>.</p>'}
-        <div class="author"><p class="by">Designed and built by</p><p class="name">Srinivas Ponnada</p><p class="role">Metallurgical &amp; Materials Engineer</p><p class="role">M.Tech, IIT Madras</p><p class="link"><a href="https://github.com/nivasponnada" target="_blank" rel="noopener">github.com/nivasponnada</a></p><p class="link mail">srinivasponnada31@gmail.com</p></div>
+        <div class="author"><p class="by">Designed and built by</p><p class="name">Srinivas Ponnada</p><p class="role">Metallurgical &amp; Materials Engineer</p><p class="role">M.Tech, IIT Madras</p><p class="link"><a href="https://github.com/nivasponnada" target="_blank" rel="noopener">github.com/nivasponnada</a></p><p class="link mail">srinivasponnada31@gmail.com</p><p class="legal">© 2026 Srinivas Ponnada. All rights reserved. · <a href="third-party-notices.txt">Third-party notices</a></p></div>
       </div>
     </footer>
   </main>

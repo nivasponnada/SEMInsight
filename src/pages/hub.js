@@ -89,7 +89,7 @@ document.body.insertAdjacentHTML('afterbegin', `
   </section>
   <footer id="refs">
     <div><h3>About</h3><p class="about">Every number shown in the journeys is computed in the page from the stated equations, and each virtual instrument runs a real, simplified physical model: a Monte Carlo and image model for the SEM, a Fourier-optics phase-contrast simulation for the TEM, structure-factor patterns for XRD and device equations for silicon. They are teaching models, not substitutes for calibrated simulation or measurement.</p></div>
-    <div class="foot-meta"><p class="logo"><b>Insight</b> / Characterisation</p><div class="author"><p class="by">Designed and built by</p><p class="name">Srinivas Ponnada</p><p class="role">Metallurgical &amp; Materials Engineer</p><p class="role">M.Tech, IIT Madras</p><p class="link"><a href="https://github.com/nivasponnada" target="_blank" rel="noopener">github.com/nivasponnada</a></p><p class="link mail">srinivasponnada31@gmail.com</p></div></div>
+    <div class="foot-meta"><p class="logo"><b>Insight</b> / Characterisation</p><div class="author"><p class="by">Designed and built by</p><p class="name">Srinivas Ponnada</p><p class="role">Metallurgical &amp; Materials Engineer</p><p class="role">M.Tech, IIT Madras</p><p class="link"><a href="https://github.com/nivasponnada" target="_blank" rel="noopener">github.com/nivasponnada</a></p><p class="link mail">srinivasponnada31@gmail.com</p><p class="legal">© 2026 Srinivas Ponnada. All rights reserved. · <a href="third-party-notices.txt">Third-party notices</a></p></div></div>
   </footer>
 </main>`);
 

@@ -344,3 +344,5 @@ footer a { color: inherit; }
 .foot-meta .author a { color: #f6f4f2; text-decoration: none; border-bottom: 1px solid var(--line); }
 .foot-meta .author a:hover { border-color: #f6f4f2; }
 .foot-meta .author .mail { user-select: all; }
+.foot-meta .author .legal { margin-top: 10px; font: 400 11px/1.5 var(--mono); letter-spacing: .03em; color: var(--dim); }
+.foot-meta .author .legal a { color: var(--dim); border-bottom-color: var(--line); }

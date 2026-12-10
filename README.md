@@ -41,3 +41,7 @@ Pushing to `main` builds and deploys `dist/` with the workflow in `.github/workf
 
 Beam widths, scan amplitudes, slit openings and device cross-sections in the 3D views are
 exaggerated or schematic. The virtual instruments are teaching models, not calibrated simulators.
+
+## Licence
+
+Copyright © 2026 Srinivas Ponnada. All rights reserved; see [LICENSE](LICENSE). This is not open-source software: no permission is granted to copy, modify or reuse it without written permission. Third-party libraries and fonts keep their own licences; see [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
