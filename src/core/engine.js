@@ -89,7 +89,8 @@ export function boot(cfg) {
       <div class="foot-meta">
         <p class="logo"><b>${me.brand[0]}</b>${me.brand[1]}</p>
         <p>${cfg.footNote}</p>
-        <p>${cfg.standalone ? '' : 'Part of <a href="index.html">Characterisation techniques</a>. '}Built with Three.js and anime.js.</p>
+        ${cfg.standalone ? '' : '<p>Part of <a href="index.html">Characterisation techniques</a>.</p>'}
+        <p class="credit">Designed and built by <b>Srinivas Ponnada</b> · Metallurgical &amp; Materials Engineer · M.Tech, IIT Madras</p><p class="contact"><a href="https://github.com/nivasponnada" target="_blank" rel="noopener">GitHub</a> · <span class="mail">srinivasponnada31@gmail.com</span></p>
       </div>
     </footer>
   </main>

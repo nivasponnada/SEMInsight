@@ -332,3 +332,11 @@ footer a { color: inherit; }
 }
 .lab.l span.has-info::after { left: auto; right: 0; }
 .lab.live span.has-info:hover::after, .lab.live span.has-info:focus::after { opacity: 1; transform: none; }
+
+/* ---------- author credit */
+.foot-meta .credit { color: #cfc9c2; }
+.foot-meta .credit b { color: #f6f4f2; font-weight: 500; }
+.foot-meta .contact { font: 400 11px var(--mono); letter-spacing: .05em; color: var(--dim); }
+.foot-meta .contact a { color: #f6f4f2; text-decoration: none; border-bottom: 1px solid var(--line); }
+.foot-meta .contact a:hover { border-color: #f6f4f2; }
+.foot-meta .mail { user-select: all; color: #cfc9c2; }

@@ -89,7 +89,7 @@ document.body.insertAdjacentHTML('afterbegin', `
   </section>
   <footer id="refs">
     <div><h3>About</h3><p class="about">Every number shown in the journeys is computed in the page from the stated equations, and each virtual instrument runs a real, simplified physical model: a Monte Carlo and image model for the SEM, a Fourier-optics phase-contrast simulation for the TEM, structure-factor patterns for XRD and device equations for silicon. They are teaching models, not substitutes for calibrated simulation or measurement.</p></div>
-    <div class="foot-meta"><p class="logo"><b>Insight</b> / Characterisation</p><p>Built with Three.js and anime.js.</p></div>
+    <div class="foot-meta"><p class="logo"><b>Insight</b> / Characterisation</p><p class="credit">Designed and built by <b>Srinivas Ponnada</b> · Metallurgical &amp; Materials Engineer · M.Tech, IIT Madras</p><p class="contact"><a href="https://github.com/nivasponnada" target="_blank" rel="noopener">GitHub</a> · <span class="mail">srinivasponnada31@gmail.com</span></p></div>
   </footer>
 </main>`);
 
