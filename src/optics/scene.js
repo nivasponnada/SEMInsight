@@ -21,7 +21,7 @@ const st = (o) => ({ ...BASE, ...o });
 export class OpticsScene extends Scene3D {
   build() {
     const M = this.M;
-    this.lensMat = this._std(0xbfe3ff, { roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.38, emissive: 0x1b3346, emissiveIntensity: 0.6 });
+    this.lensMat = new THREE.MeshPhysicalMaterial({ color: 0xcfe9ff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.42, clearcoat: 1, clearcoatRoughness: 0.03, emissive: 0x1b3346, emissiveIntensity: 0.45, side: THREE.DoubleSide, depthWrite: false });
     this.lensCut = this._std(0xd8efff, { roughness: 0.2, metalness: 0, transparent: true, opacity: 0.55 });
     this.irisMat = this._std(0x3a3633, { roughness: 0.5, metalness: 0.6, emissive: new THREE.Color('#ffb347'), emissiveIntensity: 0 });
 
@@ -32,7 +32,16 @@ export class OpticsScene extends Scene3D {
     const armC = new THREE.Group(); armC.position.set(0, Y.bs, 0); armC.rotation.z = -Math.PI / 2; this.opticsCover.add(armC);
     const col = (p, m, c) => this._revG(p, m, c, this.optics, this.opticsCover);
     const arm = (p, m, c) => this._revG(p, m, c, armK, armC);
-    const lens = (at, R, t, onArm) => { const p = [[0, at + t / 2], [R * 0.55, at + t * 0.38], [R, at + 0.018], [R, at - 0.018], [R * 0.55, at - t * 0.38], [0, at - t / 2]]; (onArm ? arm : col)(p, this.lensMat, this.lensCut); };
+    // biconvex lens: two spherical caps (sag t/2 − e/2 at the rim) joined by a short cylindrical edge,
+    // sampled densely so the surfaces and the section face read as smooth curves
+    const lens = (at, R, t, onArm) => {
+      const e = Math.min(0.036, t * 0.3), h = (t - e) / 2, rc = (R * R + h * h) / (2 * h), N = 28, p = [];
+      for (let i = 0; i <= N; i++) { const r = (R * i) / N; p.push([r, at + e / 2 + h - (rc - Math.sqrt(rc * rc - r * r))]); }
+      for (let i = N; i >= 0; i--) { const r = (R * i) / N; p.push([r, at - e / 2 - h + (rc - Math.sqrt(rc * rc - r * r))]); }
+      const keep = onArm ? armK : this.optics, cov = onArm ? armC : this.opticsCover;
+      this._arc(p, this.lensMat, this.lensCut, Math.PI / 2, Math.PI, keep, 72);
+      this._arc(p, this._coverMat(this.lensMat), null, -Math.PI / 2, Math.PI, cov, 72);
+    };
     const ring = (at, ri, ro, h, mat, onArm) => (onArm ? arm : col)([[ri, at - h], [ro, at - h], [ro, at + h], [ri, at + h]], mat, M.cut);
 
     // ---------------------------------------------------------------- lamp housing (on the arm)
@@ -42,8 +51,8 @@ export class OpticsScene extends Scene3D {
     const reflP = [...refl, ...refl.slice().reverse().map(([r, x]) => [r + 0.04, x])];
     arm(reflP, M.steel, M.cut);
     this.bulbMat = this._std(0xffffff, { emissive: new THREE.Color('#e6dcff'), emissiveIntensity: 2.2, roughness: 0.3 });
-    this.bulb = this._mesh(new THREE.SphereGeometry(0.075, 20, 14), this.bulbMat, [X.bulb, Y.bs, 0], this.optics);
-    this._mesh(new THREE.SphereGeometry(0.17, 24, 16), this._std(0xeeeaff, { transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0 }), [X.bulb, Y.bs, 0], this.optics).scale.set(1.35, 1, 1);
+    this.bulb = this._mesh(new THREE.SphereGeometry(0.075, 32, 24), this.bulbMat, [X.bulb, Y.bs, 0], this.optics);
+    this._mesh(new THREE.SphereGeometry(0.17, 40, 28), this._std(0xeeeaff, { transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0 }), [X.bulb, Y.bs, 0], this.optics).scale.set(1.35, 1, 1);
     this.lampLight = new THREE.PointLight(0xd8ccff, 1.4, 3); this.lampLight.position.set(X.bulb, Y.bs, 0.3); this.optics.add(this.lampLight);
     // spectrum ribbon (illustrative: DUV to visible)
     const sp = this._canvasTex(256, 16), g = sp.canvas.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0);
@@ -78,7 +87,7 @@ export class OpticsScene extends Scene3D {
     this.pupilBF = this._mesh(new THREE.CircleGeometry(0.16, 40), new THREE.MeshBasicMaterial({ color: ILL, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), [0, Y.bfp, 0], this.optics);
     this.pupilDF = this._mesh(new THREE.RingGeometry(0.4, 0.48, 48), new THREE.MeshBasicMaterial({ color: ILL, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), [0, Y.bfp, 0], this.optics);
     this.pupilBF.rotation.x = this.pupilDF.rotation.x = -Math.PI / 2;
-    this.bfpRing = this._mesh(new THREE.TorusGeometry(0.5, 0.008, 6, 64), new THREE.MeshBasicMaterial({ color: '#f6f4f2', transparent: true, opacity: 0.5 }), [0, Y.bfp, 0], this.optics);
+    this.bfpRing = this._mesh(new THREE.TorusGeometry(0.5, 0.008, 10, 128), new THREE.MeshBasicMaterial({ color: '#f6f4f2', transparent: true, opacity: 0.5 }), [0, Y.bfp, 0], this.optics);
     this.bfpRing.rotation.x = Math.PI / 2;
     // analyser, tube lens, line sensor
     this.anaMat = this._std(0x9fd0ff, { transparent: true, opacity: 0.3, roughness: 0.2, emissive: new THREE.Color('#5ac8ff'), emissiveIntensity: 0 });
@@ -91,7 +100,7 @@ export class OpticsScene extends Scene3D {
 
     // darkfield illumination ring around the objective tip
     this.dfMat = this._std(0x2a2440, { emissive: new THREE.Color(ILL), emissiveIntensity: 0, roughness: 0.4 });
-    this.dfRing = this._mesh(new THREE.TorusGeometry(0.74, 0.045, 12, 64), this.dfMat, [0, 0.42, 0], this.optics);
+    this.dfRing = this._mesh(new THREE.TorusGeometry(0.74, 0.045, 20, 128), this.dfMat, [0, 0.42, 0], this.optics);
     this.dfRing.rotation.x = Math.PI / 2;
     this.dfRays = new THREE.Group(); this.optics.add(this.dfRays);
     this.dfRayMat = new THREE.LineBasicMaterial({ color: ILL, transparent: true, opacity: 0 });
@@ -144,21 +153,21 @@ export class OpticsScene extends Scene3D {
     w.rotation.x = -Math.PI / 2;
     this._mesh(new THREE.CylinderGeometry(2.3, 2.3, 0.025, 96, 1, true), M.silicon, [0, -0.01, 0], this.waferG);
     // particle (sub-λ) sitting on the wafer under the objective, with its scattered light
-    this.particle = this._mesh(new THREE.SphereGeometry(0.022, 14, 10), this._std(0xd8d2c6, { emissive: new THREE.Color(SCA), emissiveIntensity: 0.4 }), [0, 0.025, 0], this.waferG);
+    this.particle = this._mesh(new THREE.SphereGeometry(0.022, 24, 18), this._std(0xd8d2c6, { emissive: new THREE.Color(SCA), emissiveIntensity: 0.4 }), [0, 0.025, 0], this.waferG);
     this.sca = this._points(90, SCA, 0.035);
     this.sca.st.forEach((p) => { p.age = 1 + Math.random(); p.dx = 0; p.dy = 1; p.dz = 0; });
   }
 
   // half-sectioned solid of revolution into explicit keep/cover parents
   _revG(profile, mat, cap, keep, cov) {
-    this._arc(profile, mat, cap, Math.PI / 2, Math.PI, keep);
-    this._arc(profile, this._coverMat(mat), null, -Math.PI / 2, Math.PI, cov);
+    this._arc(profile, mat, cap, Math.PI / 2, Math.PI, keep, 64);
+    this._arc(profile, this._coverMat(mat), null, -Math.PI / 2, Math.PI, cov, 64);
   }
   // translucent beam frustum from a (radius ra) to b (radius rb), in optics coordinates
   _cone(a, b, ra, rb, color) {
     const d = b.clone().sub(a);
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(rb, ra, d.length(), 28, 1, true), mat);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rb, ra, d.length(), 64, 1, true), mat);
     m.position.copy(a).addScaledVector(d, 0.5);
     m.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize());
     m.renderOrder = 5; m.frustumCulled = false; this.optics.add(m);
